@@ -14,5 +14,5 @@
     <string name="disponible">Disponible</string>
     <string name="no_disponible">No disponible</string>
     <string name="boton_volver">Volver</string>
-
+    <string name="agotado">Agotado</string>
 </resources>

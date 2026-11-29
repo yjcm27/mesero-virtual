@@ -6,6 +6,7 @@ import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -41,8 +42,9 @@ public class DetalleActivity extends AppCompatActivity {
         NumberFormat formato = NumberFormat.getInstance(new Locale("es", "CO"));
         ((TextView) findViewById(R.id.tvDetPrecio)).setText("$ " + formato.format(p.precio));
 
-        ((TextView) findViewById(R.id.tvDetDisponible)).setText(
-                p.disponible ? getString(R.string.disponible) : getString(R.string.no_disponible));
+        TextView disp = findViewById(R.id.tvDetDisponible);
+        disp.setText(p.disponible ? getString(R.string.disponible) : getString(R.string.no_disponible));
+        disp.setTextColor(ContextCompat.getColor(this, p.disponible ? R.color.ok : R.color.red));
 
         ((TextView) findViewById(R.id.tvDetDescripcion)).setText(p.descripcion);
 

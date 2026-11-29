@@ -1,11 +1,14 @@
 package com.example.meserovirtualmovil;
 
+import android.content.Intent;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -13,7 +16,6 @@ import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
-import android.content.Intent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -106,15 +108,15 @@ public class MainActivity extends AppCompatActivity {
                 adSpinner.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
                 spRestaurantes.setAdapter(adSpinner);
                 spRestaurantes.setOnItemSelectedListener(
-                        new android.widget.AdapterView.OnItemSelectedListener() {
+                        new AdapterView.OnItemSelectedListener() {
                             @Override
-                            public void onItemSelected(android.widget.AdapterView<?> parent,
+                            public void onItemSelected(AdapterView<?> parent,
                                                        View view, int position, long id) {
                                 cargarProductos(restaurantes.get(position).id, textoBusqueda());
                             }
 
                             @Override
-                            public void onNothingSelected(android.widget.AdapterView<?> parent) {
+                            public void onNothingSelected(AdapterView<?> parent) {
                             }
                         });
             }
@@ -216,15 +218,25 @@ public class MainActivity extends AppCompatActivity {
                         .inflate(R.layout.item_producto, parent, false);
             }
             Producto p = getItem(position);
+            if (p == null) {
+                return fila;
+            }
+
+            String inicial = p.nombre.isEmpty() ? "?" : p.nombre.substring(0, 1).toUpperCase();
+            ((TextView) fila.findViewById(R.id.tvInicial)).setText(inicial);
             ((TextView) fila.findViewById(R.id.tvNombre)).setText(p.nombre);
+            ((TextView) fila.findViewById(R.id.tvDescripcion)).setText(p.descripcion);
 
             NumberFormat formato = NumberFormat.getInstance(new Locale("es", "CO"));
             ((TextView) fila.findViewById(R.id.tvPrecio)).setText("$ " + formato.format(p.precio));
 
             String alergenos = p.alergenos.isEmpty()
                     ? "Sin alérgenos"
-                    : "Alérgenos: " + android.text.TextUtils.join(", ", p.alergenos);
+                    : "⚠ " + TextUtils.join(" · ", p.alergenos);
             ((TextView) fila.findViewById(R.id.tvAlergenos)).setText(alergenos);
+
+            fila.findViewById(R.id.tvAgotado)
+                    .setVisibility(p.disponible ? View.GONE : View.VISIBLE);
             return fila;
         }
     }
