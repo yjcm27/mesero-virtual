@@ -8,4 +8,11 @@
     <string name="sin_productos">No se encontraron productos.</string>
     <string name="error_busqueda_larga">La búsqueda no puede pasar de 30 caracteres.</string>
     <string name="error_busqueda_simbolos">La búsqueda no puede contener los símbolos &lt; o &gt;.</string>
+    <string name="titulo_detalle">Detalle del producto</string>
+    <string name="etiqueta_ingredientes">Ingredientes</string>
+    <string name="etiqueta_alergenos">Alérgenos</string>
+    <string name="disponible">Disponible</string>
+    <string name="no_disponible">No disponible</string>
+    <string name="boton_volver">Volver</string>
+
 </resources>

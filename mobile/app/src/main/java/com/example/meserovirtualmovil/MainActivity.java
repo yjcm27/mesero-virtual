@@ -13,6 +13,7 @@ import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.content.Intent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -66,6 +67,12 @@ public class MainActivity extends AppCompatActivity {
 
         adaptador = new ProductoAdapter();
         lvProductos.setAdapter(adaptador);
+
+        lvProductos.setOnItemClickListener((parent, view, position, id) -> {
+            Intent intent = new Intent(MainActivity.this, DetalleActivity.class);
+            intent.putExtra(DetalleActivity.EXTRA_PRODUCTO, productos.get(position));
+            startActivity(intent);
+        });
 
         btnBuscar.setOnClickListener(v -> buscar());
         btnReintentar.setOnClickListener(v -> cargarRestaurantes());
