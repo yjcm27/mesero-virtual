@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Mesero Virtual</string>
+    <string name="titulo_menu">Menú del restaurante</string>
+    <string name="hint_buscar">Buscar producto (máx. 30 caracteres)</string>
+    <string name="boton_buscar">Buscar</string>
+    <string name="boton_reintentar">Reintentar</string>
+    <string name="cargando">Cargando…</string>
+    <string name="sin_productos">No se encontraron productos.</string>
+    <string name="error_busqueda_larga">La búsqueda no puede pasar de 30 caracteres.</string>
+    <string name="error_busqueda_simbolos">La búsqueda no puede contener los símbolos &lt; o &gt;.</string>
+    <string name="titulo_detalle">Detalle del producto</string>
+    <string name="etiqueta_ingredientes">Ingredientes</string>
+    <string name="etiqueta_alergenos">Alérgenos</string>
+    <string name="disponible">Disponible</string>
+    <string name="no_disponible">No disponible</string>
+    <string name="boton_volver">Volver</string>
+    <string name="agotado">Agotado</string>
+</resources>
