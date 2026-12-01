@@ -161,7 +161,7 @@ Esta variante no fue verificada en un dispositivo físico: las pruebas se hicier
 ## 10. Capturas y video
 
 - Capturas de las pruebas: ver el PDF de la evidencia.
-- Video demostrativo (máx. 5 minutos): [PEGAR ENLACE]
+- Video demostrativo (máx. 5 minutos): https://drive.google.com/file/d/1SDvyNSlb-LjJgmXjrK9zWUyLe8dSVQZ9/view?usp=sharing
 
 ## 11. Equipo
 
