@@ -6,9 +6,11 @@ import { RestauranteController } from './controllers/RestauranteController.js';
 import { ProductoController } from './controllers/ProductoController.js';
 import { PedidoController } from './controllers/PedidoController.js';
 import { manejarErrores } from './middlewares/manejarErrores.js';
+import { crearRutasAuth } from './routes/authRoutes.js';
+import { AuthController } from './controllers/AuthController.js';
 
 // Arma la aplicación Express con los servicios que recibe (inyección de dependencias).
-export function crearApp({ restauranteService, productoService, pedidoService }) {
+export function crearApp({ restauranteService, productoService, pedidoService, authService }) {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
@@ -22,6 +24,7 @@ export function crearApp({ restauranteService, productoService, pedidoService })
   });
 
   app.get('/api/salud', (req, res) => res.json({ estado: 'ok', servicio: 'Mesero Virtual API' }));
+  app.use('/api/auth', crearRutasAuth(new AuthController(authService)));
   app.use('/api/restaurantes', crearRutasRestaurante(new RestauranteController(restauranteService)));
   app.use('/api/productos', crearRutasProducto(new ProductoController(productoService)));
   app.use('/api/pedidos', crearRutasPedido(new PedidoController(pedidoService)));
