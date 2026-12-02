@@ -28,3 +28,13 @@ export function exigirRol(...rolesPermitidos) {
     next();
   };
 }
+
+// Guardia 3: el personal solo toca datos de SU restaurante. Si no, responde 403.
+export function mismoRestaurante(obtenerId) {
+  return (req, res, next) => {
+    if (Number(obtenerId(req)) !== req.auth.restauranteId) {
+      return res.status(403).json({ error: 'Ese recurso pertenece a otro restaurante.' });
+    }
+    next();
+  };
+}

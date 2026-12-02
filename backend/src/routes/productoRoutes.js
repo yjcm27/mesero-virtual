@@ -1,13 +1,16 @@
 import { Router } from 'express';
+import { autenticar, exigirRol } from '../middlewares/auth.js';
 
 // Rutas del módulo de Productos (CRUD): URL + método HTTP → método del controlador
 export function crearRutasProducto(controlador) {
   const router = Router();
-  router.get('/', controlador.listar);                                   // leer todos (con filtros)
-  router.get('/:id', controlador.obtener);                               // leer uno
-  router.post('/', controlador.crear);                                   // crear
-  router.put('/:id', controlador.actualizar);                            // actualizar
-  router.patch('/:id/disponibilidad', controlador.cambiarDisponibilidad); // agotado / disponible
-  router.delete('/:id', controlador.eliminar);                           // eliminar
+  const soloAdmin = [autenticar, exigirRol('administrador')];
+
+  router.get('/', controlador.listar);                                    // público: el cliente ve el menú
+  router.get('/:id', controlador.obtener);                                // público
+  router.post('/', ...soloAdmin, controlador.crear);
+  router.put('/:id', ...soloAdmin, controlador.actualizar);
+  router.patch('/:id/disponibilidad', ...soloAdmin, controlador.cambiarDisponibilidad);
+  router.delete('/:id', ...soloAdmin, controlador.eliminar);
   return router;
 }
