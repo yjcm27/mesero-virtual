@@ -1,5 +1,5 @@
 import { ESTADOS, ItemPedido, Pedido } from '../models/Pedido.js';
-import { BusinessRuleError, NotFoundError, ValidationError } from '../errors/AppError.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError, ValidationError } from '../errors/AppError.js';
 import { tieneSimbolosPeligrosos, validarId } from '../utils/validaciones.js';
 
 // CAPA DE SERVICIO de pedidos: coordina productos, restaurantes y el modelo Pedido.
@@ -8,6 +8,12 @@ export class PedidoService {
     this.pedidoRepo = pedidoRepo;
     this.productoRepo = productoRepo;
     this.restauranteRepo = restauranteRepo;
+  }
+    // El personal solo puede tocar pedidos de su propio restaurante.
+  verificarRestaurante(pedido, auth) {
+    if (Number(pedido.restauranteId) !== Number(auth.restauranteId)) {
+      throw new ForbiddenError('Ese pedido pertenece a otro restaurante.');
+    }
   }
 
   // Crea un pedido nuevo en estado "Enviando". El TOTAL lo calcula el servidor con los precios
@@ -93,18 +99,34 @@ export class PedidoService {
     return this.guardar(pedido);
   }
 
-  async marcarObservacionLeida(id) {
+   async marcarObservacionLeida(id, auth) {
     const pedido = await this.obtener(id);
+    this.verificarRestaurante(pedido, auth);
     pedido.marcarObservacionLeida();
     return this.guardar(pedido);
   }
 
-  async cambiarEstado(id, estado) {
+  async cambiarEstado(id, estado, auth) {
+    const estadosValidos = [ESTADOS.EN_PREPARACION, ESTADOS.LISTO, ESTADOS.ENTREGADO];
+    if (!estadosValidos.includes(estado)) {
+      throw new ValidationError('El estado debe ser «En preparación», «Listo» o «Entregado».');
+    }
+
+    // Qué estados puede poner cada rol
+    const permitidos = {
+      cocina: [ESTADOS.EN_PREPARACION, ESTADOS.LISTO],
+      mostrador: [ESTADOS.ENTREGADO],
+      administrador: estadosValidos
+    };
+    if (!permitidos[auth.rol]?.includes(estado)) {
+      throw new ForbiddenError('Tu rol no puede cambiar el pedido a ese estado.');
+    }
+
     const pedido = await this.obtener(id);
+    this.verificarRestaurante(pedido, auth);
     if (estado === ESTADOS.EN_PREPARACION) pedido.iniciarProduccion();
     else if (estado === ESTADOS.LISTO) pedido.marcarListo();
-    else if (estado === ESTADOS.ENTREGADO) pedido.entregar();
-    else throw new ValidationError('El estado debe ser «En preparación», «Listo» o «Entregado».');
+    else pedido.entregar();
     return this.guardar(pedido);
   }
 
