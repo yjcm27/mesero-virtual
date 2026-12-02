@@ -1,5 +1,5 @@
 import { Producto } from '../models/Producto.js';
-import { ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors/AppError.js';
 import { validarId } from '../utils/validaciones.js';
 
 // CAPA DE SERVICIO: aquí están las REGLAS DE NEGOCIO que necesitan consultar datos
@@ -8,6 +8,12 @@ export class ProductoService {
   constructor(productoRepo, restauranteRepo) {
     this.productoRepo = productoRepo;
     this.restauranteRepo = restauranteRepo;
+  }
+    // El personal solo puede tocar productos de su propio restaurante.
+  verificarRestaurante(restauranteIdProducto, restauranteIdToken) {
+    if (Number(restauranteIdProducto) !== Number(restauranteIdToken)) {
+      throw new ForbiddenError('Ese producto pertenece a otro restaurante.');
+    }
   }
 
   async listar(filtros = {}) {
@@ -22,9 +28,10 @@ export class ProductoService {
     return producto;
   }
 
-  async crear(datos) {
+    async crear(datos, restauranteIdToken) {
     const producto = Producto.desdeEntrada(datos);
     producto.validar();                                   // reglas propias del producto
+    this.verificarRestaurante(producto.restauranteId, restauranteIdToken);
 
     if (!(await this.restauranteRepo.buscarPorId(producto.restauranteId))) {
       throw new NotFoundError('El restaurante no existe.');
@@ -37,8 +44,9 @@ export class ProductoService {
     return this.productoRepo.buscarPorId(id);
   }
 
-  async actualizar(id, datos) {
+  async actualizar(id, datos, restauranteIdToken) {
     const existente = await this.obtener(id);
+    this.verificarRestaurante(existente.restauranteId, restauranteIdToken);
     // El producto no puede cambiarse de restaurante; si no se envía "disponible", se conserva el actual
     const producto = Producto.desdeEntrada({ disponible: existente.disponible, ...datos, restauranteId: existente.restauranteId });
     producto.validar();
@@ -52,17 +60,19 @@ export class ProductoService {
     return this.productoRepo.buscarPorId(existente.id);
   }
 
-  async cambiarDisponibilidad(id, disponible) {
+  async cambiarDisponibilidad(id, disponible, restauranteIdToken) {
     if (typeof disponible !== 'boolean') {
       throw new ValidationError('El campo "disponible" debe ser true o false.');
     }
     const existente = await this.obtener(id);
+    this.verificarRestaurante(existente.restauranteId, restauranteIdToken);
     await this.productoRepo.cambiarDisponibilidad(existente.id, disponible);
     return this.productoRepo.buscarPorId(existente.id);
   }
 
-  async eliminar(id) {
+  async eliminar(id, restauranteIdToken) {
     const existente = await this.obtener(id);
+    this.verificarRestaurante(existente.restauranteId, restauranteIdToken);
     await this.productoRepo.eliminar(existente.id);
   }
 }
