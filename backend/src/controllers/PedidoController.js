@@ -4,22 +4,22 @@ export class PedidoController {
   }
 
   crear = async (req, res, next) => {
-    try { res.status(201).json(await this.servicio.crear(req.body)); } catch (e) { next(e); }
+    try { res.status(201).json(await this.servicio.crear(req.body, req.auth)); } catch (e) { next(e); }
   };
 
   listar = async (req, res, next) => {
-    try { res.json(await this.servicio.listar(req.query)); } catch (e) { next(e); }
+    try { res.json(await this.servicio.listar(req.query, req.auth)); } catch (e) { next(e); }
   };
 
   obtener = async (req, res, next) => {
-    try { res.json(await this.servicio.obtener(req.params.id)); } catch (e) { next(e); }
+    try { res.json(await this.servicio.obtenerAutorizado(req.params.id, req.auth)); } catch (e) { next(e); }
   };
 
   registrarPago = async (req, res, next) => {
-    try { res.json(await this.servicio.registrarPago(req.params.id, req.body?.confirmado)); } catch (e) { next(e); }
+    try { res.json(await this.servicio.registrarPago(req.params.id, req.body?.confirmado, req.auth)); } catch (e) { next(e); }
   };
 
-   marcarObservacionLeida = async (req, res, next) => {
+  marcarObservacionLeida = async (req, res, next) => {
     try { res.json(await this.servicio.marcarObservacionLeida(req.params.id, req.auth)); } catch (e) { next(e); }
   };
 
@@ -28,6 +28,6 @@ export class PedidoController {
   };
 
   cancelar = async (req, res, next) => {
-    try { res.json(await this.servicio.cancelar(req.params.id, req.body)); } catch (e) { next(e); }
+    try { res.json(await this.servicio.cancelar(req.params.id, req.body ?? {}, req.auth)); } catch (e) { next(e); }
   };
 }
