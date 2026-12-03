@@ -3,18 +3,48 @@
 // y la API usa nombre, categoria, precio, descripcion, ingredientes, alergenos, modo, disponible.
 const API = "http://localhost:3000/api";
 
-// Hace la petición, y si algo falla lanza un Error con un mensaje claro para el usuario
+// ===== Token de acceso (se guarda en sessionStorage: se borra al cerrar la pestaña) =====
+const CLAVE_TOKEN = "mv_token";
+const CLAVE_ROL = "mv_rol";
+const CLAVE_REST = "mv_restaurante";
+
+function guardarSesion({ token, rol, restauranteId }) {
+  try {
+    sessionStorage.setItem(CLAVE_TOKEN, token);
+    sessionStorage.setItem(CLAVE_ROL, rol);
+    if (restauranteId) sessionStorage.setItem(CLAVE_REST, String(restauranteId));
+  } catch (e) {}
+}
+const leerToken = () => { try { return sessionStorage.getItem(CLAVE_TOKEN); } catch (e) { return null; } };
+const leerRol = () => { try { return sessionStorage.getItem(CLAVE_ROL); } catch (e) { return null; } };
+const leerRestauranteSesion = () => { try { return Number(sessionStorage.getItem(CLAVE_REST)) || null; } catch (e) { return null; } };
+function cerrarSesionPersonal() {
+  try { sessionStorage.removeItem(CLAVE_TOKEN); sessionStorage.removeItem(CLAVE_ROL); sessionStorage.removeItem(CLAVE_REST); } catch (e) {}
+}
+
+// Hace la petición, con el token si existe. Si falla lanza un Error con un mensaje claro.
 async function pedir(ruta, opciones = {}) {
+  const encabezados = { "Content-Type": "application/json" };
+  const token = leerToken();
+  if (token) encabezados.Authorization = "Bearer " + token;
   let res;
   try {
-    res = await fetch(API + ruta, { headers: { "Content-Type": "application/json" }, ...opciones });
+    res = await fetch(API + ruta, { ...opciones, headers: { ...encabezados, ...(opciones.headers || {}) } });
   } catch (e) {
     throw new Error("No se pudo conectar con el servidor. ¿Está encendido el backend?");
   }
   if (res.status === 204) return null; // eliminar responde sin contenido
   const datos = await res.json().catch(() => ({}));
+  if (res.status === 401 && token) { cerrarSesionPersonal(); } // token vencido o inválido
   if (!res.ok) throw new Error(datos.error || "Error " + res.status);
   return datos;
+}
+
+// Inicio de sesión del personal: devuelve { token, rol, restauranteId }
+async function iniciarSesionPersonal(usuario, password) {
+  const r = await pedir("/auth/login", { method: "POST", body: JSON.stringify({ usuario, password }) });
+  guardarSesion(r);
+  return r;
 }
 
 // De la API al formato del frontend
@@ -58,7 +88,7 @@ const confirmarPago = (id, confirmado) => pedir("/pedidos/" + id + "/pago", { me
 const listarPedidosCocina = (rid) => pedir("/pedidos?restauranteId=" + rid + "&vista=cocina");
 const marcarObservacionLeida = (id) => pedir("/pedidos/" + id + "/observacion-leida", { method: "PATCH" });
 const cambiarEstado = (id, estado) => pedir("/pedidos/" + id + "/estado", { method: "PATCH", body: JSON.stringify({ estado }) });
-const cancelarPedido = (id, origen, motivo = "") => pedir("/pedidos/" + id + "/cancelar", { method: "PATCH", body: JSON.stringify({ origen, motivo }) });
+const cancelarPedido = (id, _origen, motivo = "") => pedir("/pedidos/" + id + "/cancelar", { method: "PATCH", body: JSON.stringify({ motivo }) });
 const obtenerPedido = (id) => pedir("/pedidos/" + id);
 
 // ===== Mostrador y pantalla de pedidos listos =====
@@ -75,3 +105,10 @@ function guardarPantallas(p) {
 // ===== Administrador =====
 const actualizarConfigRestaurante = (id, tiempoPrepMin, capacidad) =>
   pedir("/restaurantes/" + id + "/config", { method: "PATCH", body: JSON.stringify({ tiempoPrepMin, capacidad }) });
+
+// Sesión del cliente: el servidor asigna el número y entrega el token
+async function abrirSesionCliente(mesa) {
+  const r = await pedir("/sesiones", { method: "POST", body: JSON.stringify({ mesa }) });
+  guardarSesion({ token: r.token, rol: "cliente" });
+  return r; // { token, sesion, mesa }
+}
