@@ -5,6 +5,8 @@ import { PedidoController } from '../src/controllers/PedidoController.js';
 import { manejarErrores } from '../src/middlewares/manejarErrores.js';
 import { ValidationError, NotFoundError } from '../src/errors/AppError.js';
 
+const admin = { rol: 'administrador', restauranteId: 1 };
+
 // Una "respuesta" falsa para probar los controladores sin levantar Express
 function respuestaFalsa() {
   return {
@@ -18,37 +20,49 @@ function respuestaFalsa() {
 test('ProductoController.crear responde 201 con el producto creado', async () => {
   const servicio = { crear: async (datos) => ({ id: 7, ...datos }) };
   const res = respuestaFalsa();
-  await new ProductoController(servicio).crear({ body: { nombre: 'X' } }, res, () => assert.fail('no debía fallar'));
+  await new ProductoController(servicio).crear({ body: { nombre: 'X' }, auth: admin }, res, () => assert.fail('no debía fallar'));
   assert.equal(res.codigo, 201);
   assert.equal(res.cuerpo.id, 7);
+});
+
+test('ProductoController pasa el restaurante del token al servicio', async () => {
+  let recibido;
+  const servicio = { crear: async (datos, restauranteId) => { recibido = restauranteId; return { id: 1 }; } };
+  await new ProductoController(servicio).crear({ body: {}, auth: { rol: 'administrador', restauranteId: 3 } }, respuestaFalsa(), () => {});
+  assert.equal(recibido, 3);
 });
 
 test('los errores del servicio se pasan al manejador con next()', async () => {
   const servicio = { crear: async () => { throw new ValidationError('mal'); } };
   let recibido;
-  await new ProductoController(servicio).crear({ body: {} }, respuestaFalsa(), (e) => { recibido = e; });
+  await new ProductoController(servicio).crear({ body: {}, auth: admin }, respuestaFalsa(), (e) => { recibido = e; });
   assert.equal(recibido.name, 'ValidationError');
 });
 
 test('ProductoController.eliminar responde 204 sin contenido', async () => {
   const res = respuestaFalsa();
-  await new ProductoController({ eliminar: async () => {} }).eliminar({ params: { id: '3' } }, res, () => {});
+  await new ProductoController({ eliminar: async () => {} }).eliminar({ params: { id: '3' }, auth: admin }, res, () => {});
   assert.equal(res.codigo, 204);
   assert.equal(res.terminada, true);
 });
 
-test('PedidoController pasa los filtros y el cuerpo al servicio', async () => {
+test('PedidoController pasa los filtros, el cuerpo y el token al servicio', async () => {
   const llamadas = [];
   const servicio = {
-    listar: async (q) => { llamadas.push(['listar', q]); return []; },
-    cambiarEstado: async (id, estado) => { llamadas.push(['estado', id, estado]); return { id, estado }; },
-    cancelar: async (id, cuerpo) => { llamadas.push(['cancelar', id, cuerpo]); return {}; }
+    listar: async (q, auth) => { llamadas.push(['listar', q, auth.rol]); return []; },
+    cambiarEstado: async (id, estado, auth) => { llamadas.push(['estado', id, estado, auth.rol]); return { id, estado }; },
+    cancelar: async (id, cuerpo, auth) => { llamadas.push(['cancelar', id, cuerpo, auth.rol]); return {}; }
   };
   const c = new PedidoController(servicio);
-  await c.listar({ query: { vista: 'cocina' } }, respuestaFalsa(), () => {});
-  await c.cambiarEstado({ params: { id: '5' }, body: { estado: 'Listo' } }, respuestaFalsa(), () => {});
-  await c.cancelar({ params: { id: '5' }, body: { origen: 'cliente' } }, respuestaFalsa(), () => {});
-  assert.deepEqual(llamadas, [['listar', { vista: 'cocina' }], ['estado', '5', 'Listo'], ['cancelar', '5', { origen: 'cliente' }]]);
+  const cocina = { rol: 'cocina', restauranteId: 1 };
+  await c.listar({ query: { vista: 'cocina' }, auth: cocina }, respuestaFalsa(), () => {});
+  await c.cambiarEstado({ params: { id: '5' }, body: { estado: 'Listo' }, auth: cocina }, respuestaFalsa(), () => {});
+  await c.cancelar({ params: { id: '5' }, body: { motivo: 'x' }, auth: admin }, respuestaFalsa(), () => {});
+  assert.deepEqual(llamadas, [
+    ['listar', { vista: 'cocina' }, 'cocina'],
+    ['estado', '5', 'Listo', 'cocina'],
+    ['cancelar', '5', { motivo: 'x' }, 'administrador']
+  ]);
 });
 
 test('manejarErrores traduce cada tipo de error a su código HTTP', () => {
