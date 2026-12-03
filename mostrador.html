@@ -17,10 +17,10 @@
         <img class="lg l" alt="Mesero Virtual" style="height:38px" src="img/logo-claro.png">
         <img class="lg d" alt="" style="height:38px" src="img/logo-oscuro.png">
         <div class="col"><b>Mostrador</b><div class="mut">Consulta, entrega y avisos al cliente</div></div>
+         <button class="btn alt" type="button" onclick="cerrarSesionPersonal();location.href='login.html'">Salir</button>
     </div>
 
-    <label for="rest" class="mut">Restaurante (sesión simulada)</label>
-    <select id="rest"></select>
+    <div class="mut">Restaurante: <b id="nombreRest"></b></div>
 
     <!-- Control de la pantalla de pedidos listos -->
     <div class="card" id="pantalla"></div>
