@@ -11,4 +11,22 @@ export class UsuarioRepository {
     );
     return filas.length > 0 ? filas[0] : null;
   }
+
+  // Crea una cuenta y devuelve su id. La contraseña llega ya cifrada.
+  async crear(restauranteId, usuario, passwordHash, rol) {
+    const [resultado] = await this.pool.execute(
+      'INSERT INTO usuarios (restaurante_id, usuario, password_hash, rol) VALUES (?, ?, ?, ?)',
+      [restauranteId, usuario, passwordHash, rol]
+    );
+    return resultado.insertId;
+  }
+
+  // Lista las cuentas de un restaurante. Nunca devuelve el hash de la contraseña.
+  async listarPorRestaurante(restauranteId) {
+    const [filas] = await this.pool.execute(
+      'SELECT id, usuario, rol FROM usuarios WHERE restaurante_id = ? ORDER BY id',
+      [restauranteId]
+    );
+    return filas;
+  }
 }
