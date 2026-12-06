@@ -18,16 +18,17 @@
         <img class="lg l" alt="Mesero Virtual" style="height:38px" src="img/logo-claro.png">
         <img class="lg d" alt="" style="height:38px" src="img/logo-oscuro.png">
         <div class="col"><b>Administrador</b><div class="mut">Ventas, pedidos y configuración</div></div>
+                <button class="btn alt" type="button" onclick="cerrarSesionPersonal();location.href='login.html'">Salir</button>
     </div>
 
-    <label for="rest" class="mut">Restaurante (sesión simulada)</label>
-    <select id="rest"></select>
+      <div class="mut">Restaurante: <b id="nombreRest"></b></div>
 
     <!-- El Administrador también puede entrar a las demás vistas del restaurante -->
     <div class="enlaces">
         <a class="btn alt" href="gestion.html">🍔 Menú</a>
         <a class="btn alt" href="cocina.html">🔥 Cocina</a>
         <a class="btn alt" href="mostrador.html">🧾 Mostrador</a>
+       <a class="btn alt" href="index.html">👤 Cliente</a>
     </div>
 
     <div class="chips" id="secciones"></div>

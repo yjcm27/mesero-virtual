@@ -1,6 +1,11 @@
 // ===== Mesero Virtual: panel del Administrador =====
 // Tres secciones: Ventas (día, mes y año), Pedidos (activos, completados y cancelados con motivo) y Configuración (tiempos y capacidad).
 // Los datos vienen de la API (api.js). El menú se gestiona en gestion.html. Cocina y Mostrador tienen sus propias pantallas.
+// Guarda: solo administrador con sesión iniciada
+if (!leerToken() || leerRol() !== "administrador") {
+  location.href = "login.html";
+}
+
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const M = (n) => "$" + Math.round(n).toLocaleString("es-CO");
@@ -11,7 +16,7 @@ const ACTIVOS = ["Enviando", "Pago no confirmado", "En espera", "En preparación
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MOTIVOS = ["Se agotó un ingrediente", "Error en el pedido", "La cocina está saturada", "Pedido duplicado"];
 const LISTAS = { activos: "Activos", completados: "Completados", cancelados: "Cancelados" };
-const ORIGEN_ADMIN = "administrador";   // ⚠ debe coincidir con el valor que acepta el backend en PATCH /pedidos/:id/cancelar
+
 
 let R = [];                 // restaurantes (vienen de la API)
 let PED = [];               // pedidos del restaurante actual (se refrescan desde la API)
@@ -50,7 +55,10 @@ const dePedido = (p) => ({
 
 async function cargarPedidosAdmin() {
     try { PED = (await listarPedidos(rid)).map(dePedido); }
-    catch (e) { /* sin conexión: se conserva lo último y se reintenta */ }
+    catch (e) {
+        if (!leerToken()) { location.href = "login.html"; return; }   // el token venció o fue rechazado
+        /* sin conexión: se conserva lo último y se reintenta */
+    }
 }
 
 // ---------- VENTAS ----------
@@ -198,7 +206,7 @@ async function confirmarCancelar() {
     try {
         if (!o || !ACTIVOS.includes(o.st)) toast("Este pedido ya no se puede cancelar.", true);
         else {
-            await cancelarPedido(o.id, ORIGEN_ADMIN, motivo);
+            await cancelarPedido(o.id, null, motivo);
             toast(`Pedido #${o.no} cancelado. Se avisó al cliente.`);
         }
     } catch (e) {
@@ -307,7 +315,7 @@ $("#secciones").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-accion='seccion']");
     if (b) { seccion = b.dataset.valor; ultimo = ""; refrescar(); }
 });
-$("#rest").addEventListener("change", (ev) => { rid = Number(ev.target.value); ultimo = ""; refrescar(); });
+
 $("#confirmar").addEventListener("click", confirmarCancelar);
 $("#volver").addEventListener("click", cerrarModal);
 $("#modal").addEventListener("click", (ev) => { if (ev.target.id === "modal") cerrarModal(); });
@@ -320,15 +328,17 @@ setInterval(refrescar, 4000);
 
 // ---------- INICIO ----------
 async function iniciar() {
+    rid = leerRestauranteSesion();          // el restaurante sale del token, no de un selector
+    if (!rid) { location.href = "login.html"; return; }
     try {
         R = (await listarRestaurantes()).map((r) => ({ id: r.id, n: r.nombre, t: r.tiempoPrepMin, cap: r.capacidad || 1 }));
     } catch (e) {
         toast(e.message, true);
         return;
     }
-    if (!R.length) { toast("No hay restaurantes registrados.", true); return; }
-    rid = R[0].id;
-    $("#rest").innerHTML = R.map((r) => `<option value="${r.id}">${esc(r.n)}</option>`).join("");
+    const mio = R.find((r) => r.id === rid);
+    if (!mio) { toast("No se encontró el restaurante de esta sesión.", true); return; }
+    $("#nombreRest").textContent = mio.n;
     refrescar();
 }
 iniciar();
