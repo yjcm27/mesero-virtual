@@ -340,13 +340,36 @@ async function cambiarPropia() {
     } catch (e) { er.textContent = e.message; }
 }
 
-async function cambiarDeOtro(id, nombre) {
-    const nueva = prompt(`Nueva contraseña para ${nombre} (mínimo 8 caracteres):`);
-    if (nueva === null) return;
+let claveId = null, claveNombre = "";
+
+function cambiarDeOtro(id, nombre) {
+    claveId = id;
+    claveNombre = nombre;
+    $("#clave-info").textContent = "Cuenta: " + nombre;
+    $("#clave-nueva").value = "";
+    $("#er-clave").textContent = "";
+    $("#modal-clave").classList.remove("hide");
+    $("#clave-nueva").focus();
+}
+
+function cerrarModalClave() {
+    claveId = null;
+    $("#modal-clave").classList.add("hide");
+}
+
+async function guardarClaveOtro() {
+    const er = $("#er-clave"), btn = $("#clave-guardar");
+    er.textContent = "";
+    btn.disabled = true;
     try {
-        await pedir("/usuarios/" + id + "/password", { method: "PATCH", body: JSON.stringify({ nueva }) });
-        toast(`Contraseña de ${nombre} actualizada ✓`);
-    } catch (e) { toast(e.message, true); }
+        await pedir("/usuarios/" + claveId + "/password", { method: "PATCH", body: JSON.stringify({ nueva: $("#clave-nueva").value }) });
+        toast(`Contraseña de ${claveNombre} actualizada ✓`);
+        cerrarModalClave();
+    } catch (e) {
+        er.textContent = e.message;
+    } finally {
+        btn.disabled = false;
+    }
 }
 
 // ---------- PINTAR ----------
@@ -392,6 +415,10 @@ $("#secciones").addEventListener("click", (ev) => {
 
 $("#confirmar").addEventListener("click", confirmarCancelar);
 $("#volver").addEventListener("click", cerrarModal);
+$("#clave-guardar").addEventListener("click", guardarClaveOtro);
+$("#clave-volver").addEventListener("click", cerrarModalClave);
+$("#modal-clave").addEventListener("click", (ev) => { if (ev.target.id === "modal-clave") cerrarModalClave(); });
+$("#clave-nueva").addEventListener("keydown", (ev) => { if (ev.key === "Enter") guardarClaveOtro(); });
 $("#modal").addEventListener("click", (ev) => { if (ev.target.id === "modal") cerrarModal(); });
 $("#motivo").addEventListener("input", (ev) => { $("#cuenta").textContent = ev.target.value.length + "/120"; limpiarError(); });
 $("#motivos").addEventListener("click", (ev) => {

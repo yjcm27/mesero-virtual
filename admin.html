@@ -52,6 +52,22 @@
         </div>
     </div>
 </div>
+
+<!-- Ventana para cambiar la contraseña de una cuenta -->
+<div id="modal-clave" class="modal hide" role="dialog" aria-modal="true" aria-labelledby="clave-titulo">
+    <div class="caja campo">
+        <h2 id="clave-titulo">Cambiar contraseña</h2>
+        <p class="mut" id="clave-info"></p>
+        <label for="clave-nueva">Contraseña nueva (mínimo 8 caracteres)</label>
+        <input id="clave-nueva" type="password" autocomplete="new-password">
+        <div class="err" id="er-clave" role="alert"></div>
+        <div class="botones">
+            <button class="btn" id="clave-guardar" type="button">Guardar contraseña</button>
+            <button class="btn alt" id="clave-volver" type="button">Volver</button>
+        </div>
+    </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/api.js"></script>
