@@ -29,4 +29,16 @@ export class UsuarioRepository {
     );
     return filas;
   }
+
+    async buscarPorId(id) {
+    const [filas] = await this.pool.execute(
+      'SELECT id, restaurante_id, usuario, password_hash, rol FROM usuarios WHERE id = ?',
+      [id]
+    );
+    return filas.length > 0 ? filas[0] : null;
+  }
+
+  async cambiarPassword(id, passwordHash) {
+    await this.pool.execute('UPDATE usuarios SET password_hash = ? WHERE id = ?', [passwordHash, id]);
+  }
 }
