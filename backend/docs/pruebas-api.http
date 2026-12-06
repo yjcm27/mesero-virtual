@@ -1,6 +1,6 @@
-### Pruebas de la API de Mesero Virtual
-### Con la extensión "REST Client" de VS Code, pulsa "Send Request" sobre cada petición.
-### También sirven en Thunder Client o Postman (copiando método, URL y cuerpo).
+### ATENCIÓN: este archivo es de la versión v2.0, sin autenticación.
+### Desde v2.1 la API exige token: usa backend/pruebas-seguridad.http (login y pruebas 401/403).
+### Para reutilizar estas peticiones, agrega "Authorization: Bearer {{token}}" tras iniciar sesión.
 
 @host = http://localhost:3000
 
