@@ -10,6 +10,7 @@ import { UsuarioRepository } from './repositories/UsuarioRepository.js';
 import { AuthService } from './services/AuthService.js';
 import { SesionRepository } from './repositories/SesionRepository.js';
 import { SesionService } from './services/SesionService.js';
+import { UsuarioService } from './services/UsuarioService.js';
 
 // RAÍZ DE COMPOSICIÓN: aquí se crean los objetos y se conectan las capas
 // base de datos → repositorios → servicios → controladores (dentro de crearApp) → rutas
@@ -34,7 +35,9 @@ const app = crearApp({
   productoService: new ProductoService(productoRepo, restauranteRepo),
   pedidoService: new PedidoService(pedidoRepo, productoRepo, restauranteRepo),
  authService: new AuthService(usuarioRepo),
- sesionService: new SesionService(sesionRepo)
+ sesionService: new SesionService(sesionRepo),
+  usuarioService: new UsuarioService(usuarioRepo)
+
 });
 
 const puerto = Number(process.env.PORT ?? 3000);

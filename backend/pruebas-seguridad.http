@@ -169,4 +169,42 @@ PATCH {{host}}/pedidos/{{pedidoA.response.body.id}}/estado
 Content-Type: {{json}}
 Authorization: Bearer {{loginCocina2.response.body.token}}
 
+
+### ---------- 7. CUENTAS DEL PERSONAL (solo administrador) ----------
+
+### 7.1 Listar cuentas del restaurante (esperado 200, sin hash de contraseña)
+GET {{host}}/usuarios
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 7.2 Crear cuenta de cocina (esperado 201)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "usuario": "cocina_nueva", "password": "Clave12345", "rol": "cocina" }
+
+### 7.3 Repetir la misma cuenta (esperado 409)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "usuario": "cocina_nueva", "password": "Clave12345", "rol": "cocina" }
+
+### 7.4 Intentar crear un administrador (esperado 403)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "usuario": "admin_falso", "password": "Clave12345", "rol": "administrador" }
+
+### 7.5 Cocina intenta crear una cuenta (esperado 403)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "usuario": "otra_cuenta", "password": "Clave12345", "rol": "mostrador" }
+
+### 7.6 Sin token (esperado 401)
+GET {{host}}/usuarios
+
 { "estado": "Listo" }
