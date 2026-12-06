@@ -1,6 +1,10 @@
 // ===== Mesero Virtual: gestión del menú del restaurante (CRUD con la API) =====
 // C = crear (guardar con el formulario vacío)   R = leer (pintar la lista)
 // U = actualizar (editar y guardar)             D = eliminar
+// Guarda: solo administrador con sesión iniciada
+if (!leerToken() || leerRol() !== "administrador") {
+  location.href = "login.html";
+}
 const $ = (s) => document.querySelector(s);
 const ALERGENOS = ["Gluten", "Lácteos", "Huevo", "Pescado", "Soya", "Ajonjolí", "Nueces", "Maní", "Cebolla", "Ajo"];
 const MODOS = { q: "Ingredientes removibles", o: "Solo observaciones", n: "Sin personalización" };
@@ -82,7 +86,10 @@ async function guardar(ev) {
 // Pide los productos a la API y pinta la lista
 async function cargar() {
   try { lista = await listarProductos(rid); }
-  catch (e) { lista = []; toast(e.message, 1); }
+  catch (e) {
+    if (!leerToken()) { location.href = "login.html"; return; }   // el token venció o fue rechazado
+    lista = []; toast(e.message, 1);
+  }
   pintar();
 }
 // ---------- LEER (pintar la lista) ----------
@@ -199,11 +206,11 @@ async function elegirFoto() {
 }
 
 // ---------- INICIO: armar la página y conectar eventos ----------
-$("#rest").innerHTML = R.map((r) => `<option value="${r.id}">${esc(r.n)}</option>`).join("");
+
 $("#alerg").innerHTML = ALERGENOS.map((a) => `<label><input type="checkbox" class="al-op" value="${a}"> ${a}</label>`).join("") +
   `<label><input type="checkbox" id="alsin"> Sin alérgenos</label>`;
 
-$("#rest").onchange = (e) => { rid = Number(e.target.value); limpiar(); pintar(); };
+
 $("#form").onsubmit = guardar;
 $("#cancelar").onclick = limpiar;
 $("#f-img").onchange = elegirFoto;
@@ -218,13 +225,15 @@ $("#lista").onclick = (e) => {
   if (!b) return;
     ({ edit: editar, del: eliminar, agot: alternarAgotado })[b.dataset.a](Number(b.dataset.id));
 };
-$("#rest").onchange = (e) => { rid = Number(e.target.value); limpiar(); cargar(); };
+
 
 async function iniciar() {
+  rid = leerRestauranteSesion();          // el restaurante sale del token, no de un selector
+  if (!rid) { location.href = "login.html"; return; }
   try { R = await listarRestaurantes(); }
   catch (e) { return toast(e.message, 1); }
-  $("#rest").innerHTML = R.map((r) => `<option value="${r.id}">${esc(r.nombre)}</option>`).join("");
-  rid = R[0].id;
+  const mio = R.find((r) => r.id === rid);
+  if (mio) $("#nombreRest").textContent = mio.nombre;
   await cargar();
 }
 iniciar();
