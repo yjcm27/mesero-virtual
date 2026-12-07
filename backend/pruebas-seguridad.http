@@ -206,5 +206,3 @@ Authorization: Bearer {{loginCocina.response.body.token}}
 
 ### 7.6 Sin token (esperado 401)
 GET {{host}}/usuarios
-
-{ "estado": "Listo" }
