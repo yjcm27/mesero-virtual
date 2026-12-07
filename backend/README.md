@@ -1,133 +1,107 @@
 # Mesero Virtual — Backend (API REST)
 
-API del sistema de pedidos para plazoletas de comidas **Mesero Virtual**. Implementa los módulos de **Productos** (menú del restaurante) y **Pedidos** (ciclo del pedido que usa Cocina), con arquitectura en capas, programación orientada a objetos y persistencia en MySQL.
+API del sistema de pedidos para plazoletas de comidas **Mesero Virtual**. Implementa los módulos de **Productos**, **Pedidos**, **Sesiones del cliente** y **Cuentas del personal**, con arquitectura en capas, programación orientada a objetos, **autenticación y autorización por roles** y persistencia en MySQL.
 > Para instalar y ejecutar todo el proyecto (frontend, backend y base de datos), consulta el [README principal](../README.md). Este documento detalla la API.
 
 ## Tecnologías
-- **Node.js 20.6 o superior** (JavaScript con módulos ES y clases)
-- **Express 4**: framework web para las rutas y el servidor HTTP
-- **MySQL / MariaDB** con el conector **mysql2**
-- **node:test**: pruebas automáticas (viene con Node, sin librerías extra)
-- **Git y GitHub**: control de versiones
+- **Node.js 20.6 o superior** (módulos ES y clases)
+- **Express 4**, **MySQL / MariaDB** con **mysql2**
+- **jsonwebtoken** (tokens firmados) y **bcryptjs** (contraseñas con hash)
+- **node:test**: pruebas automáticas
+- **Git y GitHub**
 
 ## Arquitectura en capas
 
 ```
 Cliente (frontend)
-      │  petición HTTP (JSON)
+      │  petición HTTP (JSON + token)
       ▼
-  Rutas  ──►  Controladores  ──►  Servicios  ──►  Repositorios  ──►  MySQL
- (routes)     (controllers)     (services)      (repositories)
-                                     │
-                                  Modelos (models): Producto, Pedido, ItemPedido
+  Rutas (+ middleware de seguridad) ──► Controladores ──► Servicios ──► Repositorios ──► MySQL
 ```
 
 | Capa | Carpeta | Responsabilidad |
 |---|---|---|
-| Rutas | `src/routes` | Asocian cada URL y método HTTP con un método del controlador |
-| Controladores | `src/controllers` | Reciben la petición, llaman al servicio y arman la respuesta HTTP |
-| Servicios | `src/services` | Reglas de negocio que necesitan consultar datos (nombre repetido, producto agotado, total del pedido) |
-| Repositorios | `src/repositories` | Acceso a datos: todo el SQL vive aquí, con consultas preparadas |
-| Modelos | `src/models` | Clases con sus propias reglas y comportamiento (`Producto`, `Pedido`) |
-| Errores y utilidades | `src/errors`, `src/utils`, `src/middlewares` | Errores propios, validaciones comunes y respuesta uniforme de errores |
+| Rutas | `src/routes` | Asocian URL y método HTTP con el controlador y aplican los guardias de seguridad |
+| Middlewares | `src/middlewares` | `autenticar` (401), `exigirRol` (403) y manejo uniforme de errores |
+| Controladores | `src/controllers` | Reciben la petición, llaman al servicio y arman la respuesta |
+| Servicios | `src/services` | Reglas de negocio y de seguridad (rol, restaurante, sesión) |
+| Repositorios | `src/repositories` | Todo el SQL, con consultas preparadas |
+| Modelos | `src/models` | `Producto`, `Pedido`, `ItemPedido` |
+| Errores | `src/errors` | `AppError` y sus hijos: 400, 401, 403, 404, 409, 422 |
 
-Cada capa solo conoce a la siguiente. Los controladores no escriben SQL y los repositorios no tienen reglas de negocio.
+## Seguridad: autenticación y autorización
 
-## Programación orientada a objetos aplicada
-- **Clases y encapsulamiento:** `Producto` valida sus propios datos (`validar()`); `Pedido` controla su ciclo de vida con métodos como `confirmarPago()`, `iniciarProduccion()` o `cancelar()`, y rechaza cambios de estado ilegales.
-- **Herencia:** `ValidationError`, `NotFoundError`, `ConflictError` y `BusinessRuleError` heredan de `AppError`.
-- **Inyección de dependencias:** cada servicio recibe sus repositorios por el constructor, y los repositorios reciben el pool de conexiones. Por eso se pueden probar sin MySQL (`testing/poolSqlite.js`).
-- **Responsabilidad única:** cada clase hace una sola cosa.
-- **Composición:** `Pedido` contiene objetos `ItemPedido`.
+**Principio:** el rol, el restaurante y la sesión salen siempre del **token firmado por el servidor**, nunca del cuerpo de la petición.
 
-## Estructura del proyecto
-```
-backend/
-├── package.json
-├── .env.example
-├── database/
-│   ├── schema.sql          Tablas de MySQL
-│   └── seed.sql            4 restaurantes y 11 productos de ejemplo
-├── src/
-│   ├── server.js           Arranque: conecta a MySQL y une las capas
-│   ├── app.js              Aplicación Express
-│   ├── config/db.js        Pool de conexiones
-│   ├── routes/  controllers/  services/  repositories/  models/
-│   ├── errors/  middlewares/  utils/
-├── test/                   Pruebas automáticas (45)
-├── testing/poolSqlite.js   Base de pruebas que imita a mysql2
-└── docs/                   Pruebas de la API, guía de Git y plantilla del PDF
-```
+| Rol | Cómo se obtiene | Qué puede hacer |
+|---|---|---|
+| `cliente` | `POST /api/sesiones` al escanear el QR; el servidor asigna el número de sesión | Crear y pagar sus pedidos, ver los de su sesión, cancelar en «En espera» |
+| `cocina` | Login | Ver pedidos de su restaurante, marcar observación leída, pasar a «En preparación» y «Listo» |
+| `mostrador` | Login | Ver pedidos de su restaurante y marcar «Entregado» |
+| `administrador` | Login (se siembra desde el servidor) | Gestionar productos, configuración, cancelar con motivo y crear cuentas de cocina y mostrador de **su** restaurante |
+
+- **401**: sin token, token falso o vencido. **403**: rol incorrecto, restaurante ajeno o sesión ajena.
+- Las contraseñas se guardan con **hash bcrypt**. El secreto de firma y las contraseñas de demostración viven en `.env` (nunca en el repositorio).
+- El `origen` de una cancelación se deduce del rol del token; lo que envíe el cuerpo se ignora.
+- **No existe registro público.** Los administradores se siembran con `database/crearUsuarios.js`; el administrador solo puede crear cuentas de cocina y mostrador, y nunca otros administradores.
 
 ## Instalación y ejecución
-1. Instala **Node.js 20.6 o superior** y **MySQL** (o XAMPP, que trae MySQL/MariaDB). Enciende el servicio de MySQL.
-2. Crea la base de datos y los datos de ejemplo. Desde la carpeta `backend`:
+1. Instala **Node.js 20.6+** y **MySQL**. Enciende MySQL.
+2. Crea la base y los datos (desde `backend`):
    ```
    mysql -u root -p < database/schema.sql
    mysql -u root -p < database/seed.sql
    ```
-   (o abre ambos archivos en phpMyAdmin o MySQL Workbench y ejecútalos en ese orden).
-3. Copia `.env.example` como `.env` y escribe tu usuario y contraseña de MySQL.
-4. Instala las dependencias y arranca:
+   (o ejecútalos en MySQL Workbench, en ese orden).
+3. Copia `.env.example` como `.env` y completa:
+   - `DB_PASSWORD` (tu contraseña de MySQL)
+   - `JWT_SECRET` (texto largo y aleatorio; genera uno con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`)
+   - `ADMIN_PASSWORD_DEMO`, `COCINA_PASSWORD_DEMO`, `MOSTRADOR_PASSWORD_DEMO` (mínimo 8 caracteres)
+4. Instala y crea los usuarios iniciales (un administrador, una cocina y un mostrador por restaurante):
    ```
    npm install
-   npm start
+   node --env-file=.env database/crearUsuarios.js
    ```
-5. Abre http://localhost:3000/api/salud. Debe responder `{"estado":"ok", ...}`.
-
-Para desarrollo, `npm run dev` reinicia el servidor al guardar cambios.
+   Los usuarios quedan como `administrador_r1`, `cocina_r1`, `mostrador_r1`, `administrador_r2`, etc.
+5. Arranca: `npm start`. Comprueba http://localhost:3000/api/salud.
+6. Abre el frontend con **Live Server** (`http://127.0.0.1:5500`): `index.html` para el cliente y `login.html` para el personal. El backend debe estar encendido.
 
 ## Endpoints
 
-### Restaurantes
-| Método | Ruta | Descripción |
+`P` = público · `C` = cliente · `K` = cocina · `Mo` = mostrador · `A` = administrador
+
+| Método | Ruta | Acceso |
 |---|---|---|
-| GET | `/api/restaurantes` | Lista los restaurantes |
-| GET | `/api/restaurantes/:id` | Detalle de un restaurante |
-| PATCH | `/api/restaurantes/:id/config` | Cambia `tiempoPrepMin` (1 a 120) y `capacidad` (1 a 10) de la cocina |
+| POST | `/api/auth/login` | P |
+| POST | `/api/sesiones` | P (entrega token de cliente) |
+| GET | `/api/restaurantes`, `/api/restaurantes/:id` | P |
+| PATCH | `/api/restaurantes/:id/config` | A (su restaurante) |
+| GET | `/api/productos`, `/api/productos/:id` | P |
+| POST, PUT, PATCH, DELETE | `/api/productos...` | A (su restaurante) |
+| POST | `/api/pedidos` | C |
+| GET | `/api/pedidos`, `/api/pedidos/:id` | C (su sesión) · K, Mo, A (su restaurante) |
+| PATCH | `/api/pedidos/:id/pago` | C |
+| PATCH | `/api/pedidos/:id/observacion-leida` | K, A |
+| PATCH | `/api/pedidos/:id/estado` | K (En preparación, Listo) · Mo (Entregado) · A |
+| PATCH | `/api/pedidos/:id/cancelar` | C (solo «En espera») · A (con motivo) |
+| GET, POST | `/api/usuarios` | A |
+| PATCH | `/api/usuarios/yo/password`, `/api/usuarios/:id/password` | A |
 
-### Productos (CRUD)
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/productos?restauranteId=&categoria=&q=` | Lista con filtros opcionales |
-| GET | `/api/productos/:id` | Detalle |
-| POST | `/api/productos` | Crear |
-| PUT | `/api/productos/:id` | Actualizar |
-| PATCH | `/api/productos/:id/disponibilidad` | Marcar agotado o disponible |
-| DELETE | `/api/productos/:id` | Eliminar |
-
-### Pedidos
-| Método | Ruta | Descripción |
-|---|---|---|
-| POST | `/api/pedidos` | Crear pedido (estado «Enviando»); el total lo calcula el servidor |
-| GET | `/api/pedidos?restauranteId=&estado=&sesion=&vista=cocina` | Lista; `vista=cocina` solo muestra pedidos pagados, en orden de llegada |
-| GET | `/api/pedidos/:id` | Detalle con sus productos |
-| PATCH | `/api/pedidos/:id/pago` | `{ "confirmado": true/false }` (pago simulado) |
-| PATCH | `/api/pedidos/:id/observacion-leida` | Cocina marca la observación como leída |
-| PATCH | `/api/pedidos/:id/estado` | `{ "estado": "En preparación" \| "Listo" \| "Entregado" }` |
-| PATCH | `/api/pedidos/:id/cancelar` | `{ "origen": "cliente" \| "administrador", "motivo": "..." }` |
-
-Los ejemplos de peticiones están en `docs/pruebas-api.http`.
-
-## Reglas de negocio implementadas
-**Productos:** nombre de 3 a 60 caracteres y único por restaurante; precio entero entre 1 y 500000; descripción de 10 a 140 caracteres; al menos un ingrediente (dos si el cliente puede quitarlos); **alérgenos obligatorios** (lista o `sinAlergenos: true`) con declaración de responsabilidad; bloqueo de `<` y `>`.
-
-**Pedidos:** cantidad de 1 a 10 por producto; no se piden productos agotados; el modo de personalización del producto se respeta (quitar ingredientes, solo observaciones o nada); el total se calcula en el servidor; numeración consecutiva por sesión y restaurante (`1042-R3-01`); el pedido se guarda con una **transacción** (todo o nada); Cocina no puede iniciar un pedido con observaciones sin marcarlas como leídas; el cliente solo cancela en «En espera» y el administrador cancela con motivo.
-
+## Reglas de negocio
+**Productos:** nombre único por restaurante, precio entero hasta 500000, alérgenos obligatorios con declaración, bloqueo de `<` y `>`.
+**Pedidos:** cantidad 1 a 10; no se piden productos agotados; el total lo calcula el servidor; numeración `sesión-restaurante-consecutivo`; transacción todo o nada; Cocina debe marcar la observación como leída antes de iniciar; el cliente cancela solo en «En espera».
 **Ciclo:** Enviando → En espera → En preparación → Listo → Entregado (más «Pago no confirmado» y «Cancelado»).
 
-## Pruebas automáticas
+## Pruebas
 ```
 npm test
 ```
-Ejecuta 45 pruebas sobre modelos, repositorios (con su SQL real), servicios y controladores. Usan una base de datos en memoria, así que no necesitan MySQL.
+Ejecuta **69 pruebas automáticas** (modelos, repositorios, servicios, controladores y seguridad) sobre una base en memoria; no necesitan MySQL. Incluyen los casos de acceso autorizado y de rechazo (401, 403, 409).
 
-## Buenas prácticas aplicadas
-- Consultas SQL preparadas (evitan la inyección SQL) y contraseñas de conexión fuera del código (`.env`, ignorado por Git).
-- Validación de todos los datos de entrada y respuestas de error uniformes con su código HTTP.
-- El servidor nunca confía en los precios que envía el cliente.
-- Nombres claros, comentarios, una responsabilidad por clase y pruebas automáticas.
-- Commits pequeños con mensajes descriptivos (ver `docs/GUIA_GIT.md`).
+Las pruebas manuales de seguridad están en `pruebas-seguridad.http` (extensión REST Client de VS Code). `docs/pruebas-api.http` es de la versión v2.0, sin autenticación.
 
-## Pendiente
-Autenticación y roles (hoy el origen de una cancelación se envía en el cuerpo de la petición), asignar el número de sesión desde el servidor, pagos reales y notificaciones en Android.
+## Limitaciones y trabajo futuro
+- La **pantalla de pedidos listos** (`listos.html`) aún no usa token: requiere un endpoint público mínimo y un rol `pantalla`.
+- El pago es simulado.
+- Los tokens se guardan en `sessionStorage`; en producción se usarían cookies `HttpOnly`.
+- Mejora futura: interfaces con React, Vue o Angular, como recomendó la instructora.
