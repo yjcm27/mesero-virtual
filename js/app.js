@@ -18,50 +18,46 @@ const PATH = ["En espera", "En preparación", "Listo", "Entregado"], COL = { "En
 // ===== PERSISTENCIA DE LA SESIÓN (sobrevive a recargar la página) =====
 const KEY = "mv_sesion";
 
+// Solo se guarda la sesión y el cierre. Los pedidos se cargan siempre desde la API.
 function guardar() {
-  try {
-    localStorage.setItem(KEY, JSON.stringify({
-      n: S.n, closed: S.closed, sess: S.sess,
-      orders: S.orders.map((o) => ({
-        id: o.id, rid: o.rid, no: o.no, total: o.total, st: o.st, t0: o.t0, al: o.al, motivo: o.motivo || "",
-        items: o.items.map((l) => ({ pid: l.p.id, q: l.q, rm: l.rm || [], obs: l.obs || "" }))
-      }))
-    }));
-  } catch (e) { /* almacenamiento lleno o bloqueado: se sigue sin guardar */ }
+  try { sessionStorage.setItem(KEY, JSON.stringify({ closed: S.closed, sess: S.sess })); }
+  catch (e) { /* almacenamiento bloqueado: se sigue sin guardar */ }
 }
 
-function restaurar() {
+// Convierte un pedido de la API al formato de esta pantalla
+const dePedidoApi = (p) => ({
+  id: p.id, rid: p.restauranteId, no: p.numero, total: p.total, st: p.estado,
+  t0: p.pagadoEn || 0, al: false, motivo: p.motivoCancelacion || "",
+  items: (p.items || []).map((l) => ({
+    q: l.cantidad, rm: l.quitar || [], obs: l.observacion || "",
+    p: (R_(p.restauranteId)?.P.find((x) => x.id === l.productoId)) || { id: l.productoId, n: l.nombre, $: l.precioUnitario, al: [], i: [] }
+  }))
+});
+
+// El servidor devuelve solo los pedidos de la sesión del token
+async function cargarPedidos() {
+  const lista = await pedir("/pedidos");
+  const completos = await Promise.all(lista.map(async (p) => dePedidoApi(p.items ? p : await obtenerPedido(p.id))));
+  return completos.sort((a, b) => a.id - b.id);
+}
+
+async function restaurar() {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY) || "null");
+    const d = JSON.parse(sessionStorage.getItem(KEY) || "null");
     if (!d) return;
-
-    // El contador y el cierre de sesión se restauran siempre, haya o no sesión activa
-    S.n = Math.max(S.n, d.n || 0);
     S.closed = !!d.closed;
-
-    if (!d.sess || !R.length) return;            // sin sesión activa o sin menú no se restauran pedidos
-
-    const orders = [];
-    for (const o of d.orders || []) {
-      const r = R_(o.rid);
-      if (!r || !Array.isArray(o.items)) continue;   // restaurante que ya no existe: se descarta
-      orders.push({
-        ...o,
-        items: o.items.map((l) => ({
-          q: l.q, rm: l.rm || [], obs: l.obs || "",
-          p: r.P.find((x) => x.id === l.pid) || { id: l.pid, n: "Producto", $: 0, al: [], i: [] }
-        }))
-      });
-    }
-
+    if (!d.sess || !R.length) return;
+    if (!leerToken() || leerRol() !== "cliente") return;   // sin token no hay sesión válida
     S.sess = d.sess;
-    S.orders = orders;
-    S.v = orders.length ? "orders" : "rests";
+    S.orders = await cargarPedidos();
+    S.v = S.orders.length ? "orders" : "rests";
   } catch (e) {
-    console.error("Sesión guardada inválida, se descarta:", e);
-    localStorage.removeItem(KEY);                // si algo falla, se parte limpio
+    console.error("Sesión inválida o vencida, se descarta:", e);
+    sessionStorage.removeItem(KEY);
+    S.sess = null; S.orders = [];
   }
 }
+
 // sh abre la hoja inferior (modal), cl la cierra
 const sh = (h) => {
   $("#shc").innerHTML = h;
@@ -124,13 +120,16 @@ function welcome() {
   return `<div style="text-align:center;padding-top:30px">${logo(150)}<h1>Mesero Virtual</h1>` + (S.closed ? `<div class="card"><h3>Sesión cerrada</h3><p class="mut">Los pedidos en curso se entregan con normalidad. Para pedir de nuevo, escanea el QR de tu mesa.</p></div>` : `<p class="mut">Pide desde tu mesa, sin descargar nada.</p>`) + `<button class="btn full" onclick="scan()">📷 Simular escaneo del QR · Mesa 8</button><p class="mut">Cada escaneo crea una sesión nueva.</p></div>`;
 }
 
-function scan() {
-  S.sess = { n: ++S.n, seq: {} };
-  S.v = "rests";
-  S.closed = false;
-  S.carts = {};
-  S.orders = [];
-  render();
+async function scan() {
+  try {
+    const r = await abrirSesionCliente(8);          // el servidor asigna el número y entrega el token
+    S.sess = { n: r.sesion, seq: {} };
+    S.v = "rests";
+    S.closed = false;
+    S.carts = {};
+    S.orders = [];
+    render();
+  } catch (e) { toast(e.message, 1); }
 }
 
 // Lista de restaurantes
@@ -241,7 +240,7 @@ async function place(rid) {
   }
   try {
     const r = await crearPedido({
-      restauranteId: rid, sesion: S.sess.n, mesa: 8,
+            restauranteId: rid,
       items: c.map((l) => ({
         productoId: l.p.id, cantidad: l.q,
         ...(l.rm.length ? { quitar: l.rm } : {}),
@@ -401,7 +400,7 @@ function idle() {
 }
 
 function end() {
-  sh(`<h2>¿Cerrar la sesión?</h2><p class="mut">Los pedidos en curso se entregan con normalidad, pero no podrás pedir más. Para pedir de nuevo tendrás que escanear el QR.</p><button class="btn red full" onclick="S.sess=null;S.closed=true;cl();render()">Sí, terminé</button><button class="btn alt full" onclick="cl()">Volver</button>`);
+  sh(`<h2>¿Cerrar la sesión?</h2><p class="mut">Los pedidos en curso se entregan con normalidad, pero no podrás pedir más. Para pedir de nuevo tendrás que escanear el QR.</p><button class="btn red full" onclick="S.sess=null;S.closed=true;cerrarSesionPersonal();cl();render()">Sí, terminé</button><button class="btn alt full" onclick="cl()">Volver</button>`);
 }
 
 // Cronómetro de cada pedido (se actualiza cada segundo)
@@ -413,10 +412,10 @@ setInterval(() => document.querySelectorAll("[data-t]").forEach((e) => {
 async function iniciar() {
   try { R = await cargarMenuCliente(); }
   catch (e) { toast(e.message, 1); }
-  try { restaurar(); } catch (e) { console.error("restaurar:", e); }
+  try { await restaurar(); } catch (e) { console.error("restaurar:", e); }
   try { render(); } catch (e) {
     console.error("render:", e);
-    localStorage.removeItem(KEY);                // si no puede dibujar, limpia y reintenta
+    sessionStorage.removeItem(KEY);                // si no puede dibujar, limpia y reintenta
     S.sess = null; S.orders = [];
     render();
   }
@@ -428,6 +427,7 @@ iniciar();
 // Consulta la API cada 3 segundos para enterarse de los cambios que hace Cocina
 async function sincronizar() {
   if (!S.sess) return;
+  if (!leerToken()) { S.sess = null; S.orders = []; render(); return; }   // el token venció
   let cambio = false;
   for (const o of S.orders.filter((x) => !["Entregado", "Cancelado"].includes(x.st))) {
     try {
