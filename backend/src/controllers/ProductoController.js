@@ -11,19 +11,19 @@ export class ProductoController {
     try { res.json(await this.servicio.obtener(req.params.id)); } catch (e) { next(e); }
   };
 
-  crear = async (req, res, next) => {
-    try { res.status(201).json(await this.servicio.crear(req.body)); } catch (e) { next(e); }
+   crear = async (req, res, next) => {
+    try { res.status(201).json(await this.servicio.crear(req.body, req.auth.restauranteId)); } catch (e) { next(e); }
   };
 
   actualizar = async (req, res, next) => {
-    try { res.json(await this.servicio.actualizar(req.params.id, req.body)); } catch (e) { next(e); }
+    try { res.json(await this.servicio.actualizar(req.params.id, req.body, req.auth.restauranteId)); } catch (e) { next(e); }
   };
 
   cambiarDisponibilidad = async (req, res, next) => {
-    try { res.json(await this.servicio.cambiarDisponibilidad(req.params.id, req.body?.disponible)); } catch (e) { next(e); }
+    try { res.json(await this.servicio.cambiarDisponibilidad(req.params.id, req.body?.disponible, req.auth.restauranteId)); } catch (e) { next(e); }
   };
 
   eliminar = async (req, res, next) => {
-    try { await this.servicio.eliminar(req.params.id); res.status(204).end(); } catch (e) { next(e); }
+    try { await this.servicio.eliminar(req.params.id, req.auth.restauranteId); res.status(204).end(); } catch (e) { next(e); }
   };
 }

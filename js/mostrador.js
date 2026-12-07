@@ -1,6 +1,10 @@
 // ===== Mesero Virtual: interfaz de Mostrador (conectada a la API) =====
 // El Mostrador es un rol de CONSULTA: ve el estado, el tiempo estimado, el costo y los productos de cada pedido.
 // Solo puede hacer dos cosas: marcar un pedido Listo como Entregado y activar la pantalla de pedidos listos.
+// Guarda: solo mostrador (o administrador) con sesión iniciada
+if (!leerToken() || !["mostrador", "administrador"].includes(leerRol())) {
+  location.href = "login.html";
+}
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const M = (n) => "$" + n.toLocaleString("es-CO");
@@ -143,7 +147,8 @@ async function refrescar() {
     try {
         lista = await pedidos();
         sinConexion = false;
-    } catch (e) {
+       } catch (e) {
+        if (!leerToken()) { location.href = "login.html"; return; }   // el token venció o fue rechazado
         if (!sinConexion) toast(e.message, true);
         sinConexion = true;
         return;
@@ -160,17 +165,18 @@ async function refrescar() {
 
 // ---------- INICIO ----------
 async function arrancar() {
+    rid = leerRestauranteSesion();          // el restaurante sale del token, no de un selector
+    if (!rid) { location.href = "login.html"; return; }
     try {
         R = await listarRestaurantes();
     } catch (e) {
         return toast(e.message, true);
     }
-    $("#rest").innerHTML = R.map((r) => `<option value="${r.id}">${esc(r.nombre)}</option>`).join("");
-    rid = R[0].id;
+    const mio = R.find((r) => r.id === rid);
+    if (mio) $("#nombreRest").textContent = mio.nombre;
     await refrescar();
     setInterval(refrescar, 3000);   // consulta la API cada 3 segundos
 }
-$("#rest").onchange = (e) => { rid = Number(e.target.value); ultimo = ""; refrescar(); };
 window.addEventListener("storage", (e) => { if (e.key === CLAVE_PANT) { ultimo = ""; refrescar(); } });
 
 // Cronómetros en vivo

@@ -1,6 +1,10 @@
 // ===== Mesero Virtual: interfaz de Cocina (conectada a la API) =====
 // Cocina solo ve pedidos YA PAGADOS (En espera, En preparación y Listo), en orden de llegada.
 // Flujo: En espera → [Observación leída, si hay observaciones] → Iniciar producción → En preparación → Marcar como listo → Listo
+// Guarda: solo cocina (o administrador) con sesión iniciada
+if (!leerToken() || !["cocina", "administrador"].includes(leerRol())) {
+  location.href = "login.html";
+}
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ESTADOS = { espera: "En espera", prep: "En preparación", listo: "Listo" };
@@ -87,7 +91,11 @@ function pintar(lista) {
 async function refrescar() {
   let lista;
   try { lista = await pedidos(); sinConexion = false; }
-  catch (e) { if (!sinConexion) toast(e.message, 1); sinConexion = true; return; }
+    catch (e) {
+    if (!leerToken()) { location.href = "login.html"; return; }   // el token venció o fue rechazado
+    if (!sinConexion) toast(e.message, 1);
+    sinConexion = true; return;
+  }
   if (vistos) {
     lista.forEach((o) => { if (o.estado === "En espera" && !vistos.has(o.id)) { toast(`Nuevo pedido #${o.numero}`); beep(); } });
     const ids = new Set(lista.map((o) => o.id));
@@ -100,14 +108,14 @@ async function refrescar() {
 
 // ---------- INICIO ----------
 async function arrancar() {
-  try { R = await listarRestaurantes(); }
-  catch (e) { return toast(e.message, 1); }
-  $("#rest").innerHTML = R.map((r) => `<option value="${r.id}">${esc(r.nombre)}</option>`).join("");
-  rid = R[0].id;
+  rid = leerRestauranteSesion();          // el restaurante sale del token, no de un selector
+  if (!rid) { location.href = "login.html"; return; }
+  try { R = await listarRestaurantes(); } catch (e) { return toast(e.message, 1); }
+  const mio = R.find((r) => r.id === rid);
+  if (mio) $("#nombreRest").textContent = mio.nombre;
   await refrescar();
   setInterval(refrescar, 3000);   // consulta la API cada 3 segundos
 }
-$("#rest").onchange = (e) => { rid = Number(e.target.value); vistos = null; ultimo = ""; refrescar(); };
 setInterval(() => document.querySelectorAll("[data-t]").forEach((e) => { // cronómetros en vivo
   const s = Math.max(0, Math.floor((Date.now() - e.dataset.t) / 1000));
   e.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");

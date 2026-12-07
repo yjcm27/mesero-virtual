@@ -1,17 +1,22 @@
 // ===== Mesero Virtual: panel del Administrador =====
 // Tres secciones: Ventas (día, mes y año), Pedidos (activos, completados y cancelados con motivo) y Configuración (tiempos y capacidad).
 // Los datos vienen de la API (api.js). El menú se gestiona en gestion.html. Cocina y Mostrador tienen sus propias pantallas.
+// Guarda: solo administrador con sesión iniciada
+if (!leerToken() || leerRol() !== "administrador") {
+  location.href = "login.html";
+}
+
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const M = (n) => "$" + Math.round(n).toLocaleString("es-CO");
 
-const SECCIONES = { ventas: "Ventas", pedidos: "Pedidos", config: "Configuración" };
+const SECCIONES = { ventas: "Ventas", pedidos: "Pedidos", config: "Configuración", usuarios: "Usuarios" };
 const VENDIDOS = ["En espera", "En preparación", "Listo", "Entregado"];                       // pedidos con el pago confirmado
 const ACTIVOS = ["Enviando", "Pago no confirmado", "En espera", "En preparación", "Listo"];
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MOTIVOS = ["Se agotó un ingrediente", "Error en el pedido", "La cocina está saturada", "Pedido duplicado"];
 const LISTAS = { activos: "Activos", completados: "Completados", cancelados: "Cancelados" };
-const ORIGEN_ADMIN = "administrador";   // ⚠ debe coincidir con el valor que acepta el backend en PATCH /pedidos/:id/cancelar
+
 
 let R = [];                 // restaurantes (vienen de la API)
 let PED = [];               // pedidos del restaurante actual (se refrescan desde la API)
@@ -50,7 +55,10 @@ const dePedido = (p) => ({
 
 async function cargarPedidosAdmin() {
     try { PED = (await listarPedidos(rid)).map(dePedido); }
-    catch (e) { /* sin conexión: se conserva lo último y se reintenta */ }
+    catch (e) {
+        if (!leerToken()) { location.href = "login.html"; return; }   // el token venció o fue rechazado
+        /* sin conexión: se conserva lo último y se reintenta */
+    }
 }
 
 // ---------- VENTAS ----------
@@ -198,7 +206,7 @@ async function confirmarCancelar() {
     try {
         if (!o || !ACTIVOS.includes(o.st)) toast("Este pedido ya no se puede cancelar.", true);
         else {
-            await cancelarPedido(o.id, ORIGEN_ADMIN, motivo);
+            await cancelarPedido(o.id, null, motivo);
             toast(`Pedido #${o.no} cancelado. Se avisó al cliente.`);
         }
     } catch (e) {
@@ -271,18 +279,111 @@ async function guardarConfig() {
     }
 }
 
+// ---------- USUARIOS ----------
+let CUENTAS = [];
+
+async function cargarCuentas() {
+    try { CUENTAS = await pedir("/usuarios"); }
+    catch (e) { if (!leerToken()) { location.href = "login.html"; return; } toast(e.message, true); }
+}
+
+function vistaUsuarios() {
+    const filas = CUENTAS.map((u) => `<div class="row sp" style="padding:8px 0;border-top:1px solid var(--line)">
+        <span><b>${esc(u.usuario)}</b> <span class="mut">· ${esc(u.rol)}</span></span>
+        ${u.rol === "administrador" ? "" : `<button class="btn alt" data-accion="clave-otro" data-id="${u.id}" data-usuario="${esc(u.usuario)}">Cambiar contraseña</button>`}
+    </div>`).join("");
+    return `<div class="card campo">
+            <b>Cuentas de ${esc(restaurante().n)}</b>${filas}
+        </div>
+        <div class="card campo">
+            <b>Nueva cuenta</b>
+            <label for="u-usuario">Usuario (minúsculas, números o guion bajo)</label>
+            <input id="u-usuario" type="text" autocomplete="off">
+            <label for="u-clave">Contraseña (mínimo 8 caracteres)</label>
+            <input id="u-clave" type="password" autocomplete="new-password">
+            <label for="u-rol">Rol</label>
+            <select id="u-rol"><option value="cocina">Cocina</option><option value="mostrador">Mostrador</option></select>
+            <div class="err" id="er-u" role="alert"></div>
+            <div class="botones"><button class="btn" data-accion="crear-cuenta">Crear cuenta</button></div>
+        </div>
+        <div class="card campo">
+            <b>Cambiar mi contraseña</b>
+            <label for="p-actual">Contraseña actual</label>
+            <input id="p-actual" type="password" autocomplete="current-password">
+            <label for="p-nueva">Contraseña nueva (mínimo 8 caracteres)</label>
+            <input id="p-nueva" type="password" autocomplete="new-password">
+            <div class="err" id="er-p" role="alert"></div>
+            <div class="botones"><button class="btn" data-accion="clave-propia">Cambiar mi contraseña</button></div>
+        </div>`;
+}
+
+async function crearCuenta() {
+    const er = $("#er-u");
+    er.textContent = "";
+    try {
+        await pedir("/usuarios", { method: "POST", body: JSON.stringify({
+            usuario: $("#u-usuario").value.trim(), password: $("#u-clave").value, rol: $("#u-rol").value }) });
+        toast("Cuenta creada ✓");
+        await cargarCuentas();
+        ultimo = ""; refrescar();
+    } catch (e) { er.textContent = e.message; }
+}
+
+async function cambiarPropia() {
+    const er = $("#er-p");
+    er.textContent = "";
+    try {
+        await pedir("/usuarios/yo/password", { method: "PATCH", body: JSON.stringify({
+            actual: $("#p-actual").value, nueva: $("#p-nueva").value }) });
+        $("#p-actual").value = ""; $("#p-nueva").value = "";
+        toast("Tu contraseña fue actualizada ✓");
+    } catch (e) { er.textContent = e.message; }
+}
+
+let claveId = null, claveNombre = "";
+
+function cambiarDeOtro(id, nombre) {
+    claveId = id;
+    claveNombre = nombre;
+    $("#clave-info").textContent = "Cuenta: " + nombre;
+    $("#clave-nueva").value = "";
+    $("#er-clave").textContent = "";
+    $("#modal-clave").classList.remove("hide");
+    $("#clave-nueva").focus();
+}
+
+function cerrarModalClave() {
+    claveId = null;
+    $("#modal-clave").classList.add("hide");
+}
+
+async function guardarClaveOtro() {
+    const er = $("#er-clave"), btn = $("#clave-guardar");
+    er.textContent = "";
+    btn.disabled = true;
+    try {
+        await pedir("/usuarios/" + claveId + "/password", { method: "PATCH", body: JSON.stringify({ nueva: $("#clave-nueva").value }) });
+        toast(`Contraseña de ${claveNombre} actualizada ✓`);
+        cerrarModalClave();
+    } catch (e) {
+        er.textContent = e.message;
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 // ---------- PINTAR ----------
 function pintar() {
     $("#secciones").innerHTML = Object.keys(SECCIONES).map((s) => `<button class="chip ${s === seccion ? "on" : ""}" data-accion="seccion" data-valor="${s}">${SECCIONES[s]}</button>`).join("");
-    $("#contenido").innerHTML = seccion === "ventas" ? vistaVentas() : seccion === "pedidos" ? vistaPedidos() : vistaConfig();
+      $("#contenido").innerHTML = seccion === "ventas" ? vistaVentas() : seccion === "pedidos" ? vistaPedidos() : seccion === "usuarios" ? vistaUsuarios() : vistaConfig();
     if (seccion === "config") vistaPrevia();
 }
 
 async function refrescar() {
     if (rid == null) return;
-    if (seccion !== "config") await cargarPedidosAdmin();
-    // Configuración tiene formularios: solo se repinta cuando se entra, para no borrar lo que se está escribiendo
-    const firma = seccion === "config" ? "config" + rid : JSON.stringify(pedidos()) + seccion + periodo + ref.getTime() + filtro + rid;
+       if (seccion === "usuarios" && ultimo === "") await cargarCuentas();
+    else if (seccion !== "config" && seccion !== "usuarios") await cargarPedidosAdmin();
+    const firma = (seccion === "config" || seccion === "usuarios") ? seccion + rid + CUENTAS.length : JSON.stringify(pedidos()) + seccion + periodo + ref.getTime() + filtro + rid;
     if (firma !== ultimo) {
         ultimo = firma;
         pintar();
@@ -301,15 +402,23 @@ $("#contenido").addEventListener("click", (ev) => {
     else if (a === "filtro") { filtro = v; ultimo = ""; refrescar(); }
     else if (a === "cancelar") pedirCancelar(Number(b.dataset.id));
     else if (a === "guardar") guardarConfig();
+    else if (a === "crear-cuenta") crearCuenta();
+    else if (a === "clave-propia") cambiarPropia();
+    else if (a === "clave-otro") cambiarDeOtro(Number(b.dataset.id), b.dataset.usuario);
+
 });
 $("#contenido").addEventListener("input", (ev) => { if (ev.target.id === "c-t" || ev.target.id === "c-cap") vistaPrevia(); });
 $("#secciones").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-accion='seccion']");
     if (b) { seccion = b.dataset.valor; ultimo = ""; refrescar(); }
 });
-$("#rest").addEventListener("change", (ev) => { rid = Number(ev.target.value); ultimo = ""; refrescar(); });
+
 $("#confirmar").addEventListener("click", confirmarCancelar);
 $("#volver").addEventListener("click", cerrarModal);
+$("#clave-guardar").addEventListener("click", guardarClaveOtro);
+$("#clave-volver").addEventListener("click", cerrarModalClave);
+$("#modal-clave").addEventListener("click", (ev) => { if (ev.target.id === "modal-clave") cerrarModalClave(); });
+$("#clave-nueva").addEventListener("keydown", (ev) => { if (ev.key === "Enter") guardarClaveOtro(); });
 $("#modal").addEventListener("click", (ev) => { if (ev.target.id === "modal") cerrarModal(); });
 $("#motivo").addEventListener("input", (ev) => { $("#cuenta").textContent = ev.target.value.length + "/120"; limpiarError(); });
 $("#motivos").addEventListener("click", (ev) => {
@@ -320,15 +429,17 @@ setInterval(refrescar, 4000);
 
 // ---------- INICIO ----------
 async function iniciar() {
+    rid = leerRestauranteSesion();          // el restaurante sale del token, no de un selector
+    if (!rid) { location.href = "login.html"; return; }
     try {
         R = (await listarRestaurantes()).map((r) => ({ id: r.id, n: r.nombre, t: r.tiempoPrepMin, cap: r.capacidad || 1 }));
     } catch (e) {
         toast(e.message, true);
         return;
     }
-    if (!R.length) { toast("No hay restaurantes registrados.", true); return; }
-    rid = R[0].id;
-    $("#rest").innerHTML = R.map((r) => `<option value="${r.id}">${esc(r.n)}</option>`).join("");
+    const mio = R.find((r) => r.id === rid);
+    if (!mio) { toast("No se encontró el restaurante de esta sesión.", true); return; }
+    $("#nombreRest").textContent = mio.n;
     refrescar();
 }
 iniciar();

@@ -18,16 +18,17 @@
         <img class="lg l" alt="Mesero Virtual" style="height:38px" src="img/logo-claro.png">
         <img class="lg d" alt="" style="height:38px" src="img/logo-oscuro.png">
         <div class="col"><b>Administrador</b><div class="mut">Ventas, pedidos y configuración</div></div>
+                <button class="btn alt" type="button" onclick="cerrarSesionPersonal();location.href='login.html'">Salir</button>
     </div>
 
-    <label for="rest" class="mut">Restaurante (sesión simulada)</label>
-    <select id="rest"></select>
+      <div class="mut">Restaurante: <b id="nombreRest"></b></div>
 
     <!-- El Administrador también puede entrar a las demás vistas del restaurante -->
     <div class="enlaces">
         <a class="btn alt" href="gestion.html">🍔 Menú</a>
         <a class="btn alt" href="cocina.html">🔥 Cocina</a>
         <a class="btn alt" href="mostrador.html">🧾 Mostrador</a>
+       <a class="btn alt" href="index.html">👤 Cliente</a>
     </div>
 
     <div class="chips" id="secciones"></div>
@@ -51,6 +52,22 @@
         </div>
     </div>
 </div>
+
+<!-- Ventana para cambiar la contraseña de una cuenta -->
+<div id="modal-clave" class="modal hide" role="dialog" aria-modal="true" aria-labelledby="clave-titulo">
+    <div class="caja campo">
+        <h2 id="clave-titulo">Cambiar contraseña</h2>
+        <p class="mut" id="clave-info"></p>
+        <label for="clave-nueva">Contraseña nueva (mínimo 8 caracteres)</label>
+        <input id="clave-nueva" type="password" autocomplete="new-password">
+        <div class="err" id="er-clave" role="alert"></div>
+        <div class="botones">
+            <button class="btn" id="clave-guardar" type="button">Guardar contraseña</button>
+            <button class="btn alt" id="clave-volver" type="button">Volver</button>
+        </div>
+    </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/api.js"></script>

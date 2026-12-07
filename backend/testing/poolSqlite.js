@@ -9,6 +9,8 @@ CREATE TABLE productos (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurante_id INT
 CREATE TABLE pedidos (id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL UNIQUE, sesion INTEGER NOT NULL, mesa INTEGER NOT NULL, restaurante_id INTEGER NOT NULL REFERENCES restaurantes(id), estado TEXT NOT NULL, total INTEGER NOT NULL, observacion_leida INTEGER NOT NULL DEFAULT 0, motivo_cancelacion TEXT, creado_en INTEGER NOT NULL, pagado_en INTEGER, inicio_en INTEGER, listo_en INTEGER, entregado_en INTEGER);
 CREATE TABLE pedido_items (id INTEGER PRIMARY KEY AUTOINCREMENT, pedido_id INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE, producto_id INTEGER REFERENCES productos(id) ON DELETE SET NULL, nombre TEXT NOT NULL, precio_unitario INTEGER NOT NULL, cantidad INTEGER NOT NULL, quitar TEXT NOT NULL, observacion TEXT NOT NULL DEFAULT '');
 INSERT INTO restaurantes (id, nombre, categoria, local_numero, tiempo_prep_min) VALUES (1, 'Burger Craft & Grill', 'Hamburguesas', 'Local 3', 15), (2, 'Trattoria Pizza & Pasta', 'Italiana', 'Local 7', 20);
+CREATE TABLE usuarios (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurante_id INTEGER NOT NULL REFERENCES restaurantes(id) ON DELETE CASCADE, usuario TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, rol TEXT NOT NULL);
+CREATE TABLE sesiones (id INTEGER PRIMARY KEY AUTOINCREMENT, mesa INTEGER NOT NULL, creada_en INTEGER NOT NULL);
 `;
 
 export function crearPoolSqlite() {

@@ -23,3 +23,11 @@ export class ConflictError extends AppError {     // 409: choca con algo que ya 
 export class BusinessRuleError extends AppError { // 422: rompe una regla de negocio
   constructor(mensaje) { super(mensaje, 422); }
 }
+
+export class AuthError extends AppError {         // 401: no se sabe quién es (sin token o credenciales incorrectas)
+  constructor(mensaje) { super(mensaje, 401); }
+}
+
+export class ForbiddenError extends AppError {    // 403: se sabe quién es, pero no tiene permiso
+  constructor(mensaje) { super(mensaje, 403); }
+}

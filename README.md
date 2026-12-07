@@ -1,79 +1,65 @@
 # Mesero Virtual
 
-Sistema web de pedidos para **plazoletas de comidas**. El cliente escanea el código QR de su mesa, elige un restaurante, arma su carrito, envía el pedido y sigue su estado desde el navegador del celular, sin descargar nada ni registrarse. Cada restaurante gestiona su menú, su cocina y sus entregas desde sus propias pantallas, y el administrador consulta ventas, pedidos y configuración.
+Sistema web de pedidos para **plazoletas de comidas**. El cliente escanea el código QR de su mesa, elige un restaurante, arma su carrito, envía el pedido y sigue su estado desde el navegador del celular, sin descargar nada ni registrarse. Cada restaurante gestiona su menú, su cocina y sus entregas desde pantallas propias, con **inicio de sesión y permisos por rol**, y el administrador consulta ventas, pedidos, configuración y cuentas.
 
-> **Estado:** aplicación integrada con **frontend, backend (API REST) y base de datos MySQL**. El pago es **simulado**; todavía no hay inicio de sesión ni pasarela de pago real.
-> > **Aviso sobre GitHub Pages:** la versión publicada en GitHub Pages **no funciona**, porque el frontend necesita el backend y la base de datos MySQL, que corren en el computador de quien instala el proyecto. Para ver el sistema funcionando, sigue la sección [Instalación y ejecución](#instalación-y-ejecución).
+> **Estado (v2.1):** frontend, backend (API REST) y base de datos MySQL integrados, con **autenticación y autorización por roles desde el backend**. El pago es **simulado**.
+>
+> **Aviso sobre GitHub Pages:** la versión publicada **no funciona**, porque el frontend necesita el backend y MySQL, que corren en el computador de quien instala el proyecto. Sigue la sección [Instalación y ejecución](#instalación-y-ejecución).
 
 ## Módulos
 
 | Módulo | Archivo | Quién lo usa | Qué hace |
 |---|---|---|---|
-| Cliente | `index.html` | Cliente en la mesa | Sesión por QR (simulado), restaurantes, menú, personalización, carrito, pago simulado, seguimiento del pedido, cancelación y alarma de pedido listo. La sesión y «Mis pedidos» sobreviven a recargar la página. |
-| Gestión del menú | `gestion.html` | Restaurante | CRUD de productos: crear, listar, editar, eliminar y marcar agotado. Valida nombre, precio, ingredientes, alérgenos y foto. |
-| Cocina | `cocina.html` | Cocina del restaurante | Muestra los pedidos pagados en orden de llegada (Por preparar, En preparación, Terminados), sin precios. Resalta las observaciones, que deben marcarse como leídas antes de iniciar la producción. |
-| Mostrador | `mostrador.html` | Encargado de entregas | Recibe los pedidos listos y los marca como **entregados**. |
-| Pantalla de pedidos listos | `listos.html` | Clientes (pantalla pública del local) | Muestra qué pedidos están listos para reclamar. Se creó para suplir la notificación que no puede enviarse en iPhone: el cliente mira la pantalla y ve si su pedido ya está listo. Se activa con una clave que se guarda en el navegador de esa pantalla. |
-| Administrador | `admin.html` | Administración | **Ventas** (por día, mes y año), **Pedidos** (activos, completados y cancelados con motivo) y **Configuración** (tiempo de preparación y capacidad de cocina). |
+| Ingreso del personal | `login.html` | Cocina, mostrador y administrador | Usuario y contraseña; el servidor devuelve el rol y lleva a la pantalla correspondiente. |
+| Cliente | `index.html` | Cliente en la mesa | Sesión por QR (simulado) asignada por el servidor, menú, personalización, carrito, pago simulado, seguimiento, cancelación y alarma de pedido listo. «Mis pedidos» se carga desde la API. |
+| Gestión del menú | `gestion.html` | Administrador | CRUD de productos de **su** restaurante, con validación de alérgenos y foto. |
+| Cocina | `cocina.html` | Cocina | Pedidos pagados en orden de llegada, sin precios; las observaciones deben marcarse como leídas antes de iniciar. |
+| Mostrador | `mostrador.html` | Encargado de entregas | Recibe los pedidos listos y los marca como entregados. |
+| Pantalla de pedidos listos | `listos.html` | Pantalla pública del local | Muestra el número de los pedidos listos. **Pendiente de integrar con el token** (ver limitaciones). |
+| Administrador | `admin.html` | Administración | **Ventas**, **Pedidos** (cancelación con motivo), **Configuración** y **Usuarios** (crear cuentas de cocina y mostrador, cambiar contraseñas). |
+
+### Roles y seguridad
+
+- El **rol, el restaurante y la sesión salen siempre del token** firmado por el servidor, nunca de la petición.
+- **401** sin token o con token falso o vencido; **403** con rol incorrecto, restaurante ajeno o sesión ajena.
+- Las contraseñas se guardan con **hash bcrypt**; el secreto de firma vive en `.env`.
+- **No hay registro público.** Los administradores se siembran con `backend/database/crearUsuarios.js`; el administrador solo crea cuentas de cocina y mostrador de su propio restaurante.
+- Detalle completo en [`backend/README.md`](backend/README.md).
 
 ### Ciclo de un pedido
 
 `Enviando` → (pago confirmado) `En espera` → `En preparación` → `Listo` → `Entregado`
 
-Estados alternos: `Pago no confirmado` y `Cancelado`. El cliente solo puede cancelar mientras el pedido está en espera; el administrador puede cancelar cualquier pedido activo escribiendo un motivo.
+Estados alternos: `Pago no confirmado` y `Cancelado`. El cliente solo cancela en «En espera»; el administrador cancela con motivo.
 
 ## Arquitectura
 
 ```
-Navegador (HTML + CSS + JavaScript)  ──HTTP/JSON──▶  API REST (Node.js + Express)  ──SQL──▶  MySQL
-         js/api.js                                    backend/src                          mesero_virtual
+Navegador (HTML + CSS + JS)  ──HTTP/JSON + token──▶  API REST (Node.js + Express)  ──SQL──▶  MySQL
+        js/api.js                                      backend/src                       mesero_virtual
 ```
 
-El backend sigue una **arquitectura por capas**; cada capa tiene una sola responsabilidad:
-
-| Capa | Carpeta | Responsabilidad |
-|---|---|---|
-| Rutas | `backend/src/routes` | Define las direcciones de la API |
-| Controladores | `backend/src/controllers` | Recibe la petición HTTP y arma la respuesta |
-| Servicios | `backend/src/services` | Reglas de negocio y validaciones |
-| Repositorios | `backend/src/repositories` | Único lugar con SQL; habla con MySQL |
-| Modelos | `backend/src/models` | Estructura de los datos |
-| Errores y middlewares | `backend/src/errors`, `backend/src/middlewares` | Errores propios (400, 404, 409, 422) y manejador central |
+Capas del backend: rutas (con guardias de seguridad), controladores, servicios (reglas de negocio y de seguridad), repositorios (todo el SQL), modelos, y errores y middlewares (400, 401, 403, 404, 409, 422).
 
 ### Base de datos
 
-Cuatro tablas, definidas en `backend/database/schema.sql`: `restaurantes`, `productos`, `pedidos` y `pedido_items`. El detalle de cada pedido guarda una copia del nombre y del precio del producto en el momento de la compra.
-
-### Principales endpoints (`/api`)
-
-| Método | Ruta | Uso |
-|---|---|---|
-| GET | `/restaurantes`, `/restaurantes/:id` | Listar y consultar restaurantes |
-| PATCH | `/restaurantes/:id/config` | Cambiar tiempo de preparación y capacidad |
-| GET, POST | `/productos` | Listar (por restaurante) y crear productos |
-| PUT, DELETE | `/productos/:id` | Editar y eliminar un producto |
-| PATCH | `/productos/:id/disponibilidad` | Marcar agotado o disponible |
-| POST | `/pedidos` | Crear un pedido |
-| GET | `/pedidos`, `/pedidos/:id` | Listar (por restaurante y estado) y consultar |
-| PATCH | `/pedidos/:id/pago` | Confirmar o rechazar el pago (simulado) |
-| PATCH | `/pedidos/:id/estado` | Avanzar el estado |
-| PATCH | `/pedidos/:id/observacion-leida` | Cocina confirma que leyó las observaciones |
-| PATCH | `/pedidos/:id/cancelar` | Cancelar (cliente o administrador, con motivo) |
+Seis tablas en `backend/database/schema.sql`: `restaurantes`, `productos`, `pedidos`, `pedido_items`, `usuarios` y `sesiones`.
 
 ## Estructura del proyecto
 
 ```
 mesero-virtual/
-├── index.html · gestion.html · cocina.html · mostrador.html · listos.html · admin.html
+├── index.html · login.html · gestion.html · cocina.html · mostrador.html · listos.html · admin.html
 ├── css/        styles.css, mostrador.css, admin.css
-├── js/         api.js (conexión con la API), app.js, gestion.js, cocina.js,
+├── js/         api.js (conexión y token), app.js, login.js, gestion.js, cocina.js,
 │               mostrador.js, listos.js, admin.js
 ├── img/        logos
 └── backend/
-    ├── database/   schema.sql
-    ├── docs/
-    ├── src/        app.js, server.js, config, routes, controllers,
-    │               services, repositories, models, middlewares, errors, utils
+    ├── database/   schema.sql, seed.sql, crearUsuarios.js
+    ├── docs/       pruebas-api.http (v2.0, sin autenticación)
+    ├── pruebas-seguridad.http
+    ├── src/        app.js, server.js, config, routes, controllers, services,
+    │               repositories, models, middlewares, errors, utils
     ├── test/ · testing/
     ├── .env.example
     └── package.json
@@ -83,7 +69,7 @@ mesero-virtual/
 
 - **Node.js 20.6 o superior**
 - **MySQL 8** (o MariaDB) y **MySQL Workbench**
-- **VS Code** con la extensión **Live Server**
+- **VS Code** con las extensiones **Live Server** y **REST Client**
 - Git
 
 ## Instalación y ejecución
@@ -97,10 +83,8 @@ cd mesero-virtual
 
 ### 2. Crear la base de datos
 
-1. Abre MySQL Workbench y conéctate a tu servidor local.
-2. Menú **File → Open SQL Script** y elige `backend/database/schema.sql`.
-3. Ejecuta todo el script con el ícono del rayo. Crea la base `mesero_virtual` y sus cuatro tablas.
-4. Abre y ejecuta también `backend/database/seed.sql`. Carga los datos de ejemplo: 4 restaurantes y 11 productos. Debe ejecutarse **una sola vez y después del esquema**; si lo ejecutas otra vez, MySQL responderá con un error de clave duplicada.
+1. En MySQL Workbench: **File → Open SQL Script** y elige `backend/database/schema.sql`. Ejecútalo con el rayo (crea la base `mesero_virtual` y sus seis tablas).
+2. Abre y ejecuta `backend/database/seed.sql` (4 restaurantes y 11 productos). Debe ejecutarse **una sola vez y después del esquema**.
 
 ### 3. Configurar las variables de entorno
 
@@ -109,41 +93,41 @@ cd backend
 copy .env.example .env      # en Linux/macOS: cp .env.example .env
 ```
 
-Abre `backend/.env` y ajusta los valores a tu MySQL:
+Abre `backend/.env` y completa:
 
-| Variable | Significado | Ejemplo |
-|---|---|---|
-| `PORT` | Puerto de la API | `3000` |
-| `DB_HOST` | Servidor de MySQL | `localhost` |
-| `DB_PORT` | Puerto de MySQL | `3306` |
-| `DB_USER` | Usuario de MySQL | `root` |
-| `DB_PASSWORD` | Contraseña de MySQL | *(la tuya)* |
-| `DB_NAME` | Nombre de la base | `mesero_virtual` |
+| Variable | Significado |
+|---|---|
+| `PORT`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión a MySQL |
+| `JWT_SECRET` | Secreto de firma de los tokens (texto largo y aleatorio) |
+| `JWT_EXPIRA_PERSONAL`, `JWT_EXPIRA_CLIENTE` | Duración de los tokens (`8h`, `6h`) |
+| `ADMIN_PASSWORD_DEMO`, `COCINA_PASSWORD_DEMO`, `MOSTRADOR_PASSWORD_DEMO` | Contraseñas de las cuentas iniciales (mínimo 8 caracteres) |
 
-> El archivo `.env` contiene credenciales y **no se sube al repositorio** (está en `.gitignore`).
+Para generar un secreto: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
 
-### 4. Instalar dependencias y arrancar el backend
+> `.env` contiene credenciales y **no se sube al repositorio**.
+
+### 4. Instalar, crear usuarios y arrancar
 
 ```bash
 npm install
-npm start          # o "npm run dev" para reiniciar solo al guardar cambios
+node --env-file=.env database/crearUsuarios.js
+npm start
 ```
 
-La API queda en `http://localhost:3000/api`. Para comprobarla, abre `http://localhost:3000/api/restaurantes`: debe responder una lista de restaurantes.
+El script crea, por cada restaurante, `administrador_rN`, `cocina_rN` y `mostrador_rN` (por ejemplo `administrador_r1`). La API queda en `http://localhost:3000/api`; comprueba `http://localhost:3000/api/salud`.
 
 ### 5. Abrir el frontend
 
-En VS Code, abre la carpeta raíz del proyecto, haz clic derecho sobre `index.html` y elige **Open with Live Server**. Queda en `http://127.0.0.1:5500/index.html`. Las demás pantallas se abren igual (`cocina.html`, `gestion.html`, `mostrador.html`, `listos.html`, `admin.html`).
+Con **Live Server**, abre `index.html` (cliente) o `login.html` (personal), en `http://127.0.0.1:5500`. **No** abras los archivos con doble clic. El backend debe estar encendido.
 
-> El backend debe estar encendido; si no, el frontend muestra «No se pudo conectar con el servidor».
+> El token vive en `sessionStorage`, que es **por pestaña**: abre cliente y personal en pestañas separadas.
 
 ### Probar el ciclo completo
 
-1. En `index.html` escanea el QR simulado, elige un restaurante y envía un pedido con una observación.
-2. Pulsa **Demo: llega el comprobante** para simular el pago.
-3. En `cocina.html` (mismo restaurante) marca la observación como leída, inicia la producción y marca el pedido como listo. En el cliente suena la alarma.
-4. En `mostrador.html` marca el pedido como entregado.
-5. En `admin.html` revisa el pedido en **Pedidos → Completados** y la venta en **Ventas**.
+1. En `index.html` pulsa **Simular escaneo**, envía un pedido y pulsa **Demo: llega el comprobante**.
+2. En otra pestaña, `login.html` como `cocina_r1`: marca la observación leída, inicia la producción y márcalo listo (en el cliente suena la alarma).
+3. Entra como `mostrador_r1` y marca el pedido como entregado.
+4. Entra como `administrador_r1` y revisa **Ventas**, **Pedidos** y **Usuarios**.
 
 ## Pruebas
 
@@ -152,18 +136,19 @@ cd backend
 npm test
 ```
 
-Las pruebas de integración de la entrega (frontend, API y base de datos) se documentan en el PDF de evidencia.
+**69 pruebas automáticas**, incluidos los casos de acceso autorizado y de rechazo (401, 403, 409). Las pruebas manuales de seguridad están en `backend/pruebas-seguridad.http`.
 
 ## Notas y limitaciones
 
-- El **pago es simulado**: los botones «Demo» reemplazan la confirmación de un comprobante real.
-- El navegador guarda en LocalStorage únicamente la **sesión del cliente** (`mv_sesion`) y la clave de activación de la pantalla de pedidos listos. Los pedidos, el menú y los datos del restaurante viven en MySQL.
-- **GitHub Pages ya no sirve** para este proyecto, porque el frontend necesita el backend local.
-- Pendientes: inicio de sesión de restaurantes, pagos reales, notificaciones en Android y asignación de número de sesión desde el servidor.
+- El **pago es simulado**.
+- **`listos.html`** todavía no usa token; requiere un endpoint público mínimo y un rol `pantalla`. Es el siguiente paso.
+- Los tokens se guardan en `sessionStorage`; en producción se usarían cookies `HttpOnly`.
+- **GitHub Pages ya no sirve** para este proyecto.
+- Mejora futura: interfaces con React, Vue o Angular.
 
 ## Tecnologías
 
-HTML, CSS y JavaScript puro en el frontend; Node.js, Express y `mysql2` en el backend; MySQL como base de datos. Tipografía Bricolage Grotesque (Google Fonts).
+HTML, CSS y JavaScript puro en el frontend; Node.js, Express, `mysql2`, `jsonwebtoken` y `bcryptjs` en el backend; MySQL como base de datos. Tipografía Bricolage Grotesque.
 
 ## Equipo
 

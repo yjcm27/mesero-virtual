@@ -58,3 +58,18 @@ CREATE TABLE IF NOT EXISTS pedido_items (
   CONSTRAINT fk_items_pedido FOREIGN KEY (pedido_id) REFERENCES pedidos(id) ON DELETE CASCADE,
   CONSTRAINT fk_items_producto FOREIGN KEY (producto_id) REFERENCES productos(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS usuarios (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  restaurante_id INT NOT NULL,
+  usuario VARCHAR(50) NOT NULL UNIQUE,
+  password_hash VARCHAR(100) NOT NULL,
+  rol ENUM('cocina','mostrador','administrador') NOT NULL,
+  CONSTRAINT fk_usuarios_restaurante FOREIGN KEY (restaurante_id) REFERENCES restaurantes(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sesiones (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  mesa INT NOT NULL,
+  creada_en BIGINT NOT NULL
+) ENGINE=InnoDB AUTO_INCREMENT=1042;
