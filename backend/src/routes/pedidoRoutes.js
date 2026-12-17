@@ -8,8 +8,8 @@ export function crearRutasPedido(controlador) {
 
   router.post('/', exigirRol('cliente'), controlador.crear);                                          // crear pedido (estado "Enviando")
   router.get('/', exigirRol('cliente', 'cocina', 'mostrador', 'administrador'), controlador.listar);  // listar (vista=cocina para Cocina)
+  router.get('/listos', exigirRol('pantalla', 'mostrador', 'administrador'), controlador.listarListos);
   router.get('/:id', exigirRol('cliente', 'cocina', 'mostrador', 'administrador'), controlador.obtener);
-    router.get('/listos', exigirRol('pantalla', 'mostrador', 'administrador'), controlador.listarListos);
   router.patch('/:id/pago', exigirRol('cliente'), controlador.registrarPago);                         // pago confirmado o no (simulado)
   router.patch('/:id/observacion-leida', exigirRol('cocina', 'administrador'), controlador.marcarObservacionLeida);
   router.patch('/:id/estado', exigirRol('cocina', 'mostrador', 'administrador'), controlador.cambiarEstado);
