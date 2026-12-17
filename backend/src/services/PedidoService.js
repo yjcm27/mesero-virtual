@@ -161,6 +161,14 @@ export class PedidoService {
     return this.guardar(pedido);
   }
 
+    // Pantalla de pedidos listos: solo número y hora, sin precios ni datos del cliente.
+  async listarListos(auth) {
+    const listos = await this.pedidoRepo.listar({ restauranteId: auth.restauranteId, estado: ESTADOS.LISTO });
+    return listos
+      .sort((a, b) => a.listoEn - b.listoEn)
+      .map((p) => ({ id: p.id, numero: p.numero, listoEn: p.listoEn }));
+  }
+
   async guardar(pedido) {
     await this.pedidoRepo.guardar(pedido);
     return pedido;

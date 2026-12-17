@@ -30,4 +30,8 @@ export class PedidoController {
   cancelar = async (req, res, next) => {
     try { res.json(await this.servicio.cancelar(req.params.id, req.body ?? {}, req.auth)); } catch (e) { next(e); }
   };
+
+    listarListos = async (req, res, next) => {
+    try { res.json(await this.servicio.listarListos(req.auth)); } catch (e) { next(e); }
+  };
 }
