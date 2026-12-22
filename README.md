@@ -15,7 +15,7 @@ Sistema web de pedidos para **plazoletas de comidas**. El cliente escanea el có
 | Gestión del menú | `gestion.html` | Administrador | CRUD de productos de **su** restaurante, con validación de alérgenos y foto. |
 | Cocina | `cocina.html` | Cocina | Pedidos pagados en orden de llegada, sin precios; las observaciones deben marcarse como leídas antes de iniciar. |
 | Mostrador | `mostrador.html` | Encargado de entregas | Recibe los pedidos listos y los marca como entregados. |
-| Pantalla de pedidos listos | `listos.html` | Pantalla pública del local | Muestra el número de los pedidos listos. **Pendiente de integrar con el token** (ver limitaciones). |
+| Pantalla de pedidos listos | `listos.html` | Pantalla pública del local | Muestra solo el número de los pedidos listos. Se abre desde el Mostrador con un token de rol `pantalla`, de solo lectura. |
 | Administrador | `admin.html` | Administración | **Ventas**, **Pedidos** (cancelación con motivo), **Configuración** y **Usuarios** (crear cuentas de cocina y mostrador, cambiar contraseñas). |
 
 ### Roles y seguridad
@@ -24,6 +24,7 @@ Sistema web de pedidos para **plazoletas de comidas**. El cliente escanea el có
 - **401** sin token o con token falso o vencido; **403** con rol incorrecto, restaurante ajeno o sesión ajena.
 - Las contraseñas se guardan con **hash bcrypt**; el secreto de firma vive en `.env`.
 - **No hay registro público.** Los administradores se siembran con `backend/database/crearUsuarios.js`; el administrador solo crea cuentas de cocina y mostrador de su propio restaurante.
+- La pantalla de listos usa un token propio que solo permite leer los pedidos listos de su restaurante.
 - Detalle completo en [`backend/README.md`](backend/README.md).
 
 ### Ciclo de un pedido
@@ -99,7 +100,9 @@ Abre `backend/.env` y completa:
 |---|---|
 | `PORT`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión a MySQL |
 | `JWT_SECRET` | Secreto de firma de los tokens (texto largo y aleatorio) |
-| `JWT_EXPIRA_PERSONAL`, `JWT_EXPIRA_CLIENTE` | Duración de los tokens (`8h`, `6h`) |
+| `JWT_EXPIRA_PERSONAL`,
+| `JWT_EXPIRA_PANTALLA` | Duración del token de la pantalla de listos (`12h`) |
+`JWT_EXPIRA_CLIENTE` | Duración de los tokens (`8h`, `6h`) |
 | `ADMIN_PASSWORD_DEMO`, `COCINA_PASSWORD_DEMO`, `MOSTRADOR_PASSWORD_DEMO` | Contraseñas de las cuentas iniciales (mínimo 8 caracteres) |
 
 Para generar un secreto: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
@@ -136,12 +139,12 @@ cd backend
 npm test
 ```
 
-**69 pruebas automáticas**, incluidos los casos de acceso autorizado y de rechazo (401, 403, 409). Las pruebas manuales de seguridad están en `backend/pruebas-seguridad.http`.
+**78 pruebas automáticas**, incluidos los casos de acceso autorizado y de rechazo (401, 403, 409). Las pruebas manuales de seguridad están en `backend/pruebas-seguridad.http`.
 
 ## Notas y limitaciones
 
 - El **pago es simulado**.
-- **`listos.html`** todavía no usa token; requiere un endpoint público mínimo y un rol `pantalla`. Es el siguiente paso.
+-- El token de la pantalla de listos no se puede revocar: se apaga cerrando su pestaña y vence solo (12 h por defecto).
 - Los tokens se guardan en `sessionStorage`; en producción se usarían cookies `HttpOnly`.
 - **GitHub Pages ya no sirve** para este proyecto.
 - Mejora futura: interfaces con React, Vue o Angular.
