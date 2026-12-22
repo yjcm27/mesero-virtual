@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { firmarToken } from '../middlewares/auth.js';
-import { AuthError, ValidationError } from '../errors/AppError.js';
+import { AuthError, ForbiddenError, ValidationError } from '../errors/AppError.js';
 
 // CAPA DE SERVICIO: reglas del inicio de sesión del personal.
 export class AuthService {
@@ -24,5 +24,17 @@ export class AuthService {
       process.env.JWT_EXPIRA_PERSONAL
     );
     return { token, rol: u.rol, restauranteId: u.restaurante_id };
+  }
+
+    // Token de la pantalla pública de pedidos listos: ligado a un restaurante y de solo lectura.
+  emitirTokenPantalla(auth) {
+    if (auth?.rol !== 'mostrador' && auth?.rol !== 'administrador') {
+      throw new ForbiddenError('Solo mostrador o administrador pueden activar la pantalla.');
+    }
+    const token = firmarToken(
+      { rol: 'pantalla', restauranteId: auth.restauranteId },
+      process.env.JWT_EXPIRA_PANTALLA ?? '12h'
+    );
+    return { token, restauranteId: auth.restauranteId };
   }
 }

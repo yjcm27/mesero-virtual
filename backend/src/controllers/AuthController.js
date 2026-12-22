@@ -13,4 +13,7 @@ export class AuthController {
       next(error);
     }
   };
+    pantalla = (req, res, next) => {
+    try { res.json(this.authService.emitirTokenPantalla(req.auth)); } catch (error) { next(error); }
+  };
 }
