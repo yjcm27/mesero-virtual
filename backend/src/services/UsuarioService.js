@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { AuthError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors/AppError.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors/AppError.js';
 const ROLES_CREABLES = ['cocina', 'mostrador'];
 
 // CAPA DE SERVICIO: reglas para crear y listar las cuentas del personal.
@@ -57,7 +57,7 @@ export class UsuarioService {
     this.validarPassword(datos.nueva);
     const yo = await this.usuarioRepo.buscarPorId(auth.usuarioId);
     const coincide = yo && typeof datos.actual === 'string' && await bcrypt.compare(datos.actual, yo.password_hash);
-    if (!coincide) throw new AuthError('La contraseña actual no es correcta.');
+        if (!coincide) throw new ValidationError('La contraseña actual no es correcta.');
     await this.usuarioRepo.cambiarPassword(yo.id, await bcrypt.hash(datos.nueva, 10));
     return { mensaje: 'Contraseña actualizada.' };
   }

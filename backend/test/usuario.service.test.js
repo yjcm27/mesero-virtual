@@ -51,7 +51,7 @@ test('USUARIOS: la lista solo trae su restaurante y nunca el hash', async () => 
 });
 
 test('PASSWORD: el administrador cambia la suya solo si conoce la actual', async () => {
-  await assert.rejects(servicio.cambiarPropia({ actual: 'incorrecta', nueva: 'NuevaClave123' }, admin()), { name: 'AuthError' });
+   await assert.rejects(servicio.cambiarPropia({ actual: 'incorrecta', nueva: 'NuevaClave123' }, admin()), { name: 'ValidationError' });
   await servicio.cambiarPropia({ actual: 'ClaveActual1', nueva: 'NuevaClave123' }, admin());
   const u = await repo.buscarPorUsuario('administrador_r1');
   assert.ok(await bcrypt.compare('NuevaClave123', u.password_hash));
