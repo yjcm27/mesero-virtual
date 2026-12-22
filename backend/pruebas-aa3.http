@@ -1,0 +1,734 @@
+@host = http://localhost:3000/api
+@json = application/json
+@nuevaClave = Temporal-AA3-2026
+
+### ============================================================
+### PRUEBAS DE API DE LA AA3 (Mesero Virtual v2.1)
+### Ejecute de arriba hacia abajo con "Send Request". Las contraseñas se leen
+### del .env (ADMIN_PASSWORD_DEMO, COCINA_PASSWORD_DEMO, MOSTRADOR_PASSWORD_DEMO).
+### Los tokens vencen (personal 8 h, cliente 6 h): repita la sección 0 si pasó tiempo.
+### Base limpia antes de empezar: schema.sql, seed.sql y crearUsuarios.js.
+### ============================================================
+
+### ---------- 0. SESIONES Y DATOS BASE (ejecutar primero) ----------
+
+### 0.1 Login administrador R1 (esperado 200)
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "administrador_r1", "password": "{{$dotenv ADMIN_PASSWORD_DEMO}}" }
+
+### 0.2 Login cocina R1 (esperado 200)
+# @name loginCocina
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "cocina_r1", "password": "{{$dotenv COCINA_PASSWORD_DEMO}}" }
+
+### 0.3 Login mostrador R1 (esperado 200)
+# @name loginMostrador
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "mostrador_r1", "password": "{{$dotenv MOSTRADOR_PASSWORD_DEMO}}" }
+
+### 0.4 Login administrador R2 (esperado 200)
+# @name loginAdmin2
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "administrador_r2", "password": "{{$dotenv ADMIN_PASSWORD_DEMO}}" }
+
+### 0.5 Login cocina R2 (esperado 200)
+# @name loginCocina2
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "cocina_r2", "password": "{{$dotenv COCINA_PASSWORD_DEMO}}" }
+
+### 0.6 Sesión del cliente A (esperado 201; el servidor asigna la sesión)
+# @name sesionA
+POST {{host}}/sesiones
+Content-Type: {{json}}
+
+{ "mesa": 8 }
+
+### 0.7 Sesión del cliente B (esperado 201)
+# @name sesionB
+POST {{host}}/sesiones
+Content-Type: {{json}}
+
+{ "mesa": 9 }
+
+### 0.8 Pedido base del cliente A: Papas Rústicas, producto 3 (esperado 201, estado «Enviando»)
+# @name pedidoBase
+POST {{host}}/pedidos
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "restauranteId": 1, "items": [ { "productoId": 3, "cantidad": 1 } ] }
+
+### 0.9 Pago del pedido base (esperado 200, estado «En espera»)
+PATCH {{host}}/pedidos/{{pedidoBase.response.body.id}}/pago
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "confirmado": true }
+
+
+### ============================================================
+### CP-MV-013 · Cancelación bloqueada después de iniciar producción
+### ============================================================
+
+### 13.1 Cliente A crea un pedido (esperado 201)
+# @name p13
+POST {{host}}/pedidos
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "restauranteId": 1, "items": [ { "productoId": 3, "cantidad": 1 } ] }
+
+### 13.2 Pago (esperado 200, «En espera»)
+PATCH {{host}}/pedidos/{{p13.response.body.id}}/pago
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "confirmado": true }
+
+### 13.3 Cocina inicia la producción (esperado 200, «En preparación»)
+PATCH {{host}}/pedidos/{{p13.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "estado": "En preparación" }
+
+### 13.4 El cliente intenta cancelar (esperado 422; el «origen» enviado se ignora)
+PATCH {{host}}/pedidos/{{p13.response.body.id}}/cancelar
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "origen": "cliente" }
+
+### 13.5 El estado no cambió (esperado 200 con estado «En preparación»)
+GET {{host}}/pedidos/{{p13.response.body.id}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+
+### ============================================================
+### CP-MV-016 · Producto agotado no puede pedirse
+### ============================================================
+
+### 16.1 Administrador crea un producto de prueba (esperado 201)
+# @name p16
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "Producto API AA3", "categoria": "Pruebas", "precio": 12000, "descripcion": "Producto creado para las pruebas de la AA3.", "ingredientes": ["Pan", "Queso"], "alergenos": ["Lácteos"], "modo": "o", "declaracion": true }
+
+### 16.2 Marcarlo agotado (esperado 200, disponible false)
+PATCH {{host}}/productos/{{p16.response.body.id}}/disponibilidad
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "disponible": false }
+
+### 16.3 El cliente intenta pedirlo (esperado 422 «está agotado»)
+POST {{host}}/pedidos
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "restauranteId": 1, "items": [ { "productoId": {{p16.response.body.id}}, "cantidad": 1 } ] }
+
+### 16.4 Limpieza: eliminar el producto (esperado 204)
+DELETE {{host}}/productos/{{p16.response.body.id}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+
+### ============================================================
+### CP-MV-020 · Configuración de cocina (administrador)
+### ============================================================
+
+### 20.1 Valores válidos (esperado 200)
+PATCH {{host}}/restaurantes/1/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tiempoPrepMin": 18, "capacidad": 2 }
+
+### 20.2 Tiempo 0 (esperado 400)
+PATCH {{host}}/restaurantes/1/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tiempoPrepMin": 0, "capacidad": 2 }
+
+### 20.3 Capacidad 0 (esperado 400)
+PATCH {{host}}/restaurantes/1/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tiempoPrepMin": 18, "capacidad": 0 }
+
+### 20.4 Tiempo fuera de rango, 500 (esperado 400)
+PATCH {{host}}/restaurantes/1/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tiempoPrepMin": 500, "capacidad": 2 }
+
+### 20.5 Capacidad fuera de rango, 11 (esperado 400)
+PATCH {{host}}/restaurantes/1/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tiempoPrepMin": 18, "capacidad": 11 }
+
+### 20.6 Valor no numérico (esperado 400)
+PATCH {{host}}/restaurantes/1/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tiempoPrepMin": "abc", "capacidad": 2 }
+
+### 20.7 Restaurar los valores del seed (esperado 200). Ajuste si el seed usa otros.
+PATCH {{host}}/restaurantes/1/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tiempoPrepMin": 15, "capacidad": 1 }
+
+
+### ============================================================
+### CP-MV-021 · Crear producto duplicado
+### ============================================================
+
+### 21.1 Crear el producto (esperado 201)
+# @name p21
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "Producto duplicado AA3", "categoria": "Pruebas", "precio": 15000, "descripcion": "Producto para probar el nombre repetido.", "ingredientes": ["Pan"], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 21.2 Repetir exactamente la misma petición (esperado 409)
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "Producto duplicado AA3", "categoria": "Pruebas", "precio": 15000, "descripcion": "Producto para probar el nombre repetido.", "ingredientes": ["Pan"], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 21.3 Mismo nombre en minúsculas (esperado 409)
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "producto duplicado aa3", "categoria": "Pruebas", "precio": 15000, "descripcion": "Producto para probar el nombre repetido.", "ingredientes": ["Pan"], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 21.4 Debe existir un solo registro (esperado 200 con 1 elemento)
+GET {{host}}/productos?restauranteId=1&q=duplicado
+
+### 21.5 Limpieza (esperado 204)
+DELETE {{host}}/productos/{{p21.response.body.id}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+
+### ============================================================
+### CP-MV-022 · Crear producto con datos inválidos (ninguno debe insertarse)
+### ============================================================
+
+### 22.1 Nombre vacío (esperado 400)
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "", "categoria": "Pruebas", "precio": 15000, "descripcion": "Producto con nombre vacío.", "ingredientes": ["Pan"], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 22.2 Precio 0 (esperado 400)
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "Producto precio cero", "categoria": "Pruebas", "precio": 0, "descripcion": "Producto con precio inválido.", "ingredientes": ["Pan"], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 22.3 Precio negativo (esperado 400)
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "Producto precio negativo", "categoria": "Pruebas", "precio": -500, "descripcion": "Producto con precio inválido.", "ingredientes": ["Pan"], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 22.4 Precio con texto (esperado 400)
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "Producto precio texto", "categoria": "Pruebas", "precio": "abc", "descripcion": "Producto con precio inválido.", "ingredientes": ["Pan"], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 22.5 Sin ingredientes (esperado 400)
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "Producto sin ingredientes", "categoria": "Pruebas", "precio": 15000, "descripcion": "Producto sin ingredientes.", "ingredientes": [], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 22.6 Sin declarar alérgenos (esperado 400)
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "Producto sin alergenos", "categoria": "Pruebas", "precio": 15000, "descripcion": "Producto sin declaración de alérgenos.", "ingredientes": ["Pan"], "modo": "o", "declaracion": true }
+
+
+### ============================================================
+### CP-MV-024 · Recursos inexistentes (todos esperan 404)
+### ============================================================
+
+### 24.1 Pedido inexistente
+GET {{host}}/pedidos/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 24.2 Actualizar un producto inexistente
+PUT {{host}}/productos/999999
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "restauranteId": 1, "nombre": "No existe", "categoria": "Pruebas", "precio": 1000, "descripcion": "Producto que no existe.", "ingredientes": ["Pan"], "sinAlergenos": true, "modo": "o", "declaracion": true }
+
+### 24.3 Eliminar un producto inexistente
+DELETE {{host}}/productos/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 24.4 Cambiar el estado de un pedido inexistente
+PATCH {{host}}/pedidos/999999/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "estado": "Listo" }
+
+
+### ============================================================
+### CP-MV-025 · Transiciones de estado no permitidas (administrador)
+### ============================================================
+
+### 25.1 Crear un pedido (esperado 201)
+# @name p25
+POST {{host}}/pedidos
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "restauranteId": 1, "items": [ { "productoId": 3, "cantidad": 1 } ] }
+
+### 25.2 Pago (esperado 200, «En espera»)
+PATCH {{host}}/pedidos/{{p25.response.body.id}}/pago
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "confirmado": true }
+
+### 25.3 Saltar a «Entregado» desde «En espera» (esperado 422)
+PATCH {{host}}/pedidos/{{p25.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "estado": "Entregado" }
+
+### 25.4 «En preparación» (esperado 200)
+PATCH {{host}}/pedidos/{{p25.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "estado": "En preparación" }
+
+### 25.5 «Listo» (esperado 200)
+PATCH {{host}}/pedidos/{{p25.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "estado": "Listo" }
+
+### 25.6 «Entregado» (esperado 200)
+PATCH {{host}}/pedidos/{{p25.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "estado": "Entregado" }
+
+### 25.7 Retroceder de «Entregado» a «En preparación» (esperado 422)
+PATCH {{host}}/pedidos/{{p25.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "estado": "En preparación" }
+
+### 25.8 El administrador cancela un pedido entregado (esperado 422)
+PATCH {{host}}/pedidos/{{p25.response.body.id}}/cancelar
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "motivo": "Prueba de cancelación posterior a la entrega" }
+
+### 25.9 El cliente cancela un pedido entregado (esperado 422)
+PATCH {{host}}/pedidos/{{p25.response.body.id}}/cancelar
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{}
+
+
+### ============================================================
+### CP-MV-027 · Inicio de sesión del personal (API)
+### ============================================================
+
+### 27.1 Contraseña incorrecta (esperado 401 «Usuario o contraseña incorrectos.»)
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "administrador_r1", "password": "claveMala123" }
+
+### 27.2 Usuario inexistente (esperado 401, mismo mensaje que 27.1)
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "nadie", "password": "claveMala123" }
+
+### 27.3 Sin datos (esperado 400)
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{}
+
+
+### ============================================================
+### CP-MV-028 · Sin sesión o con token inválido (esperado 401)
+### ============================================================
+
+### 28.1 Crear producto sin token
+POST {{host}}/productos
+Content-Type: {{json}}
+
+{ "nombre": "Prueba" }
+
+### 28.2 Listar pedidos sin token
+GET {{host}}/pedidos
+
+### 28.3 Listar cuentas sin token
+GET {{host}}/usuarios
+
+### 28.4 Token falso
+GET {{host}}/pedidos
+Authorization: Bearer abc.def.ghi
+
+
+### ============================================================
+### CP-MV-029 · Autorización por rol (esperado 403)
+### ============================================================
+
+### 29.1 Cocina crea un producto
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "nombre": "Prueba" }
+
+### 29.2 Cocina cambia la configuración
+PATCH {{host}}/restaurantes/1/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "tiempoPrepMin": 20, "capacidad": 2 }
+
+### 29.3 Cocina crea un pedido
+POST {{host}}/pedidos
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "restauranteId": 1, "items": [ { "productoId": 3, "cantidad": 1 } ] }
+
+### 29.4 Cocina intenta marcar «Entregado» (solo mostrador o administrador)
+PATCH {{host}}/pedidos/{{pedidoBase.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "estado": "Entregado" }
+
+### 29.5 Mostrador intenta iniciar la producción
+PATCH {{host}}/pedidos/{{pedidoBase.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginMostrador.response.body.token}}
+
+{ "estado": "En preparación" }
+
+### 29.6 Un cliente intenta listar las cuentas del personal
+GET {{host}}/usuarios
+Authorization: Bearer {{sesionA.response.body.token}}
+
+### 29.7 Un cliente intenta crear un producto
+POST {{host}}/productos
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "nombre": "Prueba" }
+
+
+### ============================================================
+### CP-MV-030 · Aislamiento entre restaurantes (esperado 403)
+### ============================================================
+
+### 30.1 Administrador del R1 configura el restaurante 2
+PATCH {{host}}/restaurantes/2/config
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tiempoPrepMin": 20, "capacidad": 2 }
+
+### 30.2 Administrador del R1 borra el producto 5 (del R2)
+DELETE {{host}}/productos/5
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 30.3 Cocina del R2 cambia un pedido del R1
+PATCH {{host}}/pedidos/{{pedidoBase.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina2.response.body.token}}
+
+{ "estado": "En preparación" }
+
+### 30.4 Administrador del R2 lista pedidos (esperado 200; no debe incluir pedidos del R1)
+GET {{host}}/pedidos
+Authorization: Bearer {{loginAdmin2.response.body.token}}
+
+### 30.5 El producto 5 sigue existiendo (esperado 200)
+GET {{host}}/productos/5
+
+
+### ============================================================
+### CP-MV-031 · Rol, sesión y origen salen del token (cliente)
+### ============================================================
+
+### 31.1 Mesa inválida (esperado 400)
+POST {{host}}/sesiones
+Content-Type: {{json}}
+
+{ "mesa": 500 }
+
+### 31.2 El cliente A impone otra sesión y mesa (esperado 201 con la sesión y mesa del token, no 9999 ni 50)
+# @name p31
+POST {{host}}/pedidos
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "restauranteId": 1, "sesion": 9999, "mesa": 50, "items": [ { "productoId": 3, "cantidad": 1 } ] }
+
+### 31.3 El cliente A se declara administrador al cancelar (esperado 422: se aplica la regla de cliente)
+PATCH {{host}}/pedidos/{{p31.response.body.id}}/cancelar
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "origen": "administrador", "motivo": "quiero cancelar" }
+
+### 31.4 El cliente B consulta el pedido de A (esperado 403 «pertenece a otra sesión»)
+GET {{host}}/pedidos/{{p31.response.body.id}}
+Authorization: Bearer {{sesionB.response.body.token}}
+
+### 31.5 El cliente B lista sus pedidos (esperado 200; no incluye los de A)
+GET {{host}}/pedidos
+Authorization: Bearer {{sesionB.response.body.token}}
+
+
+### ============================================================
+### CP-MV-032 · Gestión de cuentas del personal
+### ============================================================
+
+### 32.1 Listar cuentas del restaurante 1 (esperado 200, sin hash)
+GET {{host}}/usuarios
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 32.2 Crear cocina_aa3 (esperado 201; el restaurante sale del token aunque el cuerpo diga 2)
+# @name crear32
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "usuario": "cocina_aa3", "password": "{{$dotenv COCINA_PASSWORD_DEMO}}", "rol": "cocina", "restauranteId": 2 }
+
+### 32.3 Repetir la cuenta (esperado 409)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "usuario": "cocina_aa3", "password": "{{$dotenv COCINA_PASSWORD_DEMO}}", "rol": "cocina" }
+
+### 32.4 Crear un administrador (esperado 403)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "usuario": "admin_falso", "password": "{{$dotenv COCINA_PASSWORD_DEMO}}", "rol": "administrador" }
+
+### 32.5 Usuario inválido (esperado 400)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "usuario": "ab", "password": "{{$dotenv COCINA_PASSWORD_DEMO}}", "rol": "cocina" }
+
+### 32.6 Contraseña corta (esperado 400)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "usuario": "cuenta_corta", "password": "corta", "rol": "cocina" }
+
+### 32.7 Cocina intenta crear una cuenta (esperado 403)
+POST {{host}}/usuarios
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "usuario": "otra_cuenta", "password": "{{$dotenv COCINA_PASSWORD_DEMO}}", "rol": "mostrador" }
+
+### 32.8 La cuenta nueva puede iniciar sesión (esperado 200, rol cocina, restauranteId 1)
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "cocina_aa3", "password": "{{$dotenv COCINA_PASSWORD_DEMO}}" }
+
+
+### ============================================================
+### CP-MV-033 · Cambio de contraseña
+### ATENCIÓN: 33.2 cambia la clave del administrador y 33.4 la restituye.
+### Ejecute 33.1 a 33.4 seguidas y sin saltarse ninguna.
+### ============================================================
+
+### 33.1 Contraseña actual incorrecta (esperado error; la sesión del administrador no debe cerrarse)
+PATCH {{host}}/usuarios/yo/password
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "actual": "incorrecta123", "nueva": "{{nuevaClave}}" }
+
+### 33.2 Contraseña actual correcta (esperado 200)
+PATCH {{host}}/usuarios/yo/password
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "actual": "{{$dotenv ADMIN_PASSWORD_DEMO}}", "nueva": "{{nuevaClave}}" }
+
+### 33.3 Inicio de sesión con la clave nueva (esperado 200)
+# @name loginAdminNueva
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "usuario": "administrador_r1", "password": "{{nuevaClave}}" }
+
+### 33.4 Restituir la clave original (esperado 200)
+PATCH {{host}}/usuarios/yo/password
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdminNueva.response.body.token}}
+
+{ "actual": "{{nuevaClave}}", "nueva": "{{$dotenv ADMIN_PASSWORD_DEMO}}" }
+
+### 33.5 Cambiar la clave de cocina_aa3 (esperado 200)
+PATCH {{host}}/usuarios/{{crear32.response.body.id}}/password
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "nueva": "{{nuevaClave}}" }
+
+### 33.6 Clave nueva demasiado corta (esperado 400)
+PATCH {{host}}/usuarios/{{crear32.response.body.id}}/password
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "nueva": "corta" }
+
+### 33.7 Cuenta de otro restaurante, administrador_r2 (esperado 403)
+PATCH {{host}}/usuarios/4/password
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "nueva": "{{nuevaClave}}" }
+
+### 33.8 Cuenta de administrador, administrador_r1 (esperado 403)
+PATCH {{host}}/usuarios/1/password
+Content-Type: {{json}}
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "nueva": "{{nuevaClave}}" }
+
+### ---------- Pantalla de listos (Tarea 1, paso 1) ----------
+
+### L.1 Pedido nuevo del cliente A (esperado 201)
+# @name pL
+POST {{host}}/pedidos
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "restauranteId": 1, "items": [ { "productoId": 3, "cantidad": 1 } ] }
+
+### L.2 Pago (esperado 200)
+PATCH {{host}}/pedidos/{{pL.response.body.id}}/pago
+Content-Type: {{json}}
+Authorization: Bearer {{sesionA.response.body.token}}
+
+{ "confirmado": true }
+
+### L.3 Cocina: En preparación (esperado 200)
+PATCH {{host}}/pedidos/{{pL.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "estado": "En preparación" }
+
+### L.4 Cocina: Listo (esperado 200)
+PATCH {{host}}/pedidos/{{pL.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+{ "estado": "Listo" }
+
+### L.5 Mostrador consulta los listos (esperado 200, solo id, numero y listoEn)
+GET {{host}}/pedidos/listos
+Authorization: Bearer {{loginMostrador.response.body.token}}
+
+### L.6 Cocina intenta consultar los listos (esperado 403)
+GET {{host}}/pedidos/listos
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+### L.7 Sin token (esperado 401)
+GET {{host}}/pedidos/listos
+
+### P.1 Mostrador pide el token de la pantalla (esperado 200 con token y restauranteId 1)
+# @name tokenPantalla
+POST {{host}}/auth/pantalla
+Authorization: Bearer {{loginMostrador.response.body.token}}
+
+### P.2 La pantalla consulta los listos (esperado 200, solo id, numero y listoEn)
+GET {{host}}/pedidos/listos
+Authorization: Bearer {{tokenPantalla.response.body.token}}
+
+### P.3 La pantalla intenta listar pedidos completos (esperado 403)
+GET {{host}}/pedidos
+Authorization: Bearer {{tokenPantalla.response.body.token}}
+
+### P.4 La pantalla intenta cambiar un estado (esperado 403)
+PATCH {{host}}/pedidos/{{pL.response.body.id}}/estado
+Content-Type: {{json}}
+Authorization: Bearer {{tokenPantalla.response.body.token}}
+
+{ "estado": "Entregado" }
+
+### P.5 La pantalla intenta pedir su propio token (esperado 403)
+POST {{host}}/auth/pantalla
+Authorization: Bearer {{tokenPantalla.response.body.token}}
+
+### P.6 Cocina intenta pedir el token de pantalla (esperado 403)
+POST {{host}}/auth/pantalla
+Authorization: Bearer {{loginCocina.response.body.token}}
+
+### P.7 Un cliente intenta pedir el token de pantalla (esperado 403)
+POST {{host}}/auth/pantalla
+Authorization: Bearer {{sesionA.response.body.token}}
+
+### P.8 Sin token (esperado 401)
+POST {{host}}/auth/pantalla
