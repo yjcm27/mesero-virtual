@@ -39,6 +39,7 @@ Cliente (frontend)
 | `cocina` | Login | Ver pedidos de su restaurante, marcar observación leída, pasar a «En preparación» y «Listo» |
 | `mostrador` | Login | Ver pedidos de su restaurante y marcar «Entregado» |
 | `administrador` | Login (se siembra desde el servidor) | Gestionar productos, configuración, cancelar con motivo y crear cuentas de cocina y mostrador de **su** restaurante |
+| `pantalla` | `POST /api/auth/pantalla`, pedido por el mostrador o el administrador | Solo leer los pedidos listos de su restaurante (id, número y hora) |
 
 - **401**: sin token, token falso o vencido. **403**: rol incorrecto, restaurante ajeno o sesión ajena.
 - Las contraseñas se guardan con **hash bcrypt**. El secreto de firma y las contraseñas de demostración viven en `.env` (nunca en el repositorio).
@@ -73,12 +74,14 @@ Cliente (frontend)
 | Método | Ruta | Acceso |
 |---|---|---|
 | POST | `/api/auth/login` | P |
+| POST | `/api/auth/pantalla` | Mo, A (token de la pantalla de listos) |
 | POST | `/api/sesiones` | P (entrega token de cliente) |
 | GET | `/api/restaurantes`, `/api/restaurantes/:id` | P |
 | PATCH | `/api/restaurantes/:id/config` | A (su restaurante) |
 | GET | `/api/productos`, `/api/productos/:id` | P |
 | POST, PUT, PATCH, DELETE | `/api/productos...` | A (su restaurante) |
 | POST | `/api/pedidos` | C |
+| GET | `/api/pedidos/listos` | pantalla · Mo, A (su restaurante) |
 | GET | `/api/pedidos`, `/api/pedidos/:id` | C (su sesión) · K, Mo, A (su restaurante) |
 | PATCH | `/api/pedidos/:id/pago` | C |
 | PATCH | `/api/pedidos/:id/observacion-leida` | K, A |
@@ -96,12 +99,13 @@ Cliente (frontend)
 ```
 npm test
 ```
-Ejecuta **69 pruebas automáticas** (modelos, repositorios, servicios, controladores y seguridad) sobre una base en memoria; no necesitan MySQL. Incluyen los casos de acceso autorizado y de rechazo (401, 403, 409).
+Ejecuta **78 pruebas automáticas** (modelos, repositorios, servicios, controladores y seguridad) sobre una base en memoria; no necesitan MySQL. Incluyen los casos de acceso autorizado y de rechazo (401, 403, 409).
 
 Las pruebas manuales de seguridad están en `pruebas-seguridad.http` (extensión REST Client de VS Code). `docs/pruebas-api.http` es de la versión v2.0, sin autenticación.
+Las pruebas de API de la matriz AA3 y de la pantalla de listos están en `pruebas-aa3.http`.
 
 ## Limitaciones y trabajo futuro
-- La **pantalla de pedidos listos** (`listos.html`) aún no usa token: requiere un endpoint público mínimo y un rol `pantalla`.
+- - El token de la pantalla de listos no se puede revocar: se apaga cerrando su pestaña y vence según `JWT_EXPIRA_PANTALLA` (12 h por defecto).
 - El pago es simulado.
 - Los tokens se guardan en `sessionStorage`; en producción se usarían cookies `HttpOnly`.
 - Mejora futura: interfaces con React, Vue o Angular, como recomendó la instructora.
