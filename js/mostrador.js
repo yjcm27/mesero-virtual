@@ -70,28 +70,18 @@ async function entregar(id) {
 }
 
 // ---------- PANTALLA DE PEDIDOS LISTOS ----------
-function activarPantalla() {
-    const claves = leerPantallas();
-    const bytes = new Uint8Array(12);
-    crypto.getRandomValues(bytes);
-    claves[rid] = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");   // clave nueva cada vez
-    if (!guardarPantallas(claves)) {
-        toast("No se pudo activar la pantalla en este navegador.", true);
-        return;
+async function activarPantalla() {
+    // la pestaña se abre antes de pedir el token para que el navegador no la bloquee
+    const ventana = window.open("", "_blank");
+    if (!ventana) return toast("El navegador bloqueó la pestaña. Permite las ventanas emergentes.", true);
+    try {
+        const { token } = await pedirTokenPantalla();
+        ventana.location.href = new URL("listos.html#t=" + token, location.href).href;
+        toast("Pantalla activada. Se abrió en una pestaña nueva.");
+    } catch (e) {
+        ventana.close();
+        toast(e.message, true);
     }
-    window.open(`listos.html?r=${rid}&t=${claves[rid]}`, "_blank");
-    toast("Pantalla activada. Se abrió en una pestaña nueva.");
-    ultimo = "";
-    refrescar();
-}
-
-function desactivarPantalla() {
-    const claves = leerPantallas();
-    delete claves[rid];
-    guardarPantallas(claves);
-    toast("Pantalla desactivada.");
-    ultimo = "";
-    refrescar();
 }
 
 // ---------- PINTAR ----------
@@ -121,11 +111,9 @@ function tarjeta(o) {
 }
 
 function pintarPantalla() {
-    const activa = !!leerPantallas()[rid];
-    $("#pantalla").innerHTML = `<div class="row sp"><div><b>Pantalla de pedidos listos</b><div class="mut">Estado: ${activa ? "✅ activa" : "apagada"} · muestra solo el número del pedido</div></div></div>
+    $("#pantalla").innerHTML = `<div class="row sp"><div><b>Pantalla de pedidos listos</b><div class="mut">Muestra solo el número del pedido · para apagarla, cierra su pestaña</div></div></div>
         <div class="botones">
-            <button class="btn" onclick="activarPantalla()">📺 ${activa ? "Abrir de nuevo" : "Activar"} pantalla</button>
-            ${activa ? `<button class="btn alt" onclick="desactivarPantalla()">Desactivar</button>` : ""}
+            <button class="btn" onclick="activarPantalla()">📺 Abrir pantalla</button>
         </div>`;
 }
 
@@ -154,7 +142,7 @@ async function refrescar() {
         return;
     }
     // la firma incluye la hora (cada 30 s) para que el tiempo estimado se actualice solo
-    const firma = JSON.stringify(lista) + tab + Math.floor(Date.now() / 30000) + JSON.stringify(leerPantallas()[rid] || "");
+       const firma = JSON.stringify(lista) + tab + Math.floor(Date.now() / 30000);
     if (firma !== ultimo) {
         ultimo = firma;
         pintar(lista);
@@ -177,7 +165,7 @@ async function arrancar() {
     await refrescar();
     setInterval(refrescar, 3000);   // consulta la API cada 3 segundos
 }
-window.addEventListener("storage", (e) => { if (e.key === CLAVE_PANT) { ultimo = ""; refrescar(); } });
+
 
 // Cronómetros en vivo
 function tick() {

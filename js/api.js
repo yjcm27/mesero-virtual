@@ -93,15 +93,10 @@ const obtenerPedido = (id) => pedir("/pedidos/" + id);
 
 // ===== Mostrador y pantalla de pedidos listos =====
 const listarPedidos = (rid, estado) => pedir("/pedidos?restauranteId=" + rid + (estado ? "&estado=" + encodeURIComponent(estado) : ""));
+// Pantalla de pedidos listos: el mostrador pide el token y la pantalla consulta con él
+const pedirTokenPantalla = () => pedir("/auth/pantalla", { method: "POST" });
+const listarListos = () => pedir("/pedidos/listos");
 
-// Activación de la pantalla de pedidos listos: la clave se guarda en este navegador (LocalStorage)
-const CLAVE_PANT = "mv_pantallas";
-function leerPantallas() {
-  try { return JSON.parse(localStorage.getItem(CLAVE_PANT)) || {}; } catch (e) { return {}; }
-}
-function guardarPantallas(p) {
-  try { localStorage.setItem(CLAVE_PANT, JSON.stringify(p)); return true; } catch (e) { return false; }
-}
 // ===== Administrador =====
 const actualizarConfigRestaurante = (id, tiempoPrepMin, capacidad) =>
   pedir("/restaurantes/" + id + "/config", { method: "PATCH", body: JSON.stringify({ tiempoPrepMin, capacidad }) });
